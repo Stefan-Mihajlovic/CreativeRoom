@@ -151,7 +151,7 @@ struct LayoutInspector: View {
         let fields: [String: NumberProperty] = ["Min W": .minWidth, "Max W": .maxWidth, "Min H": .minHeight, "Max H": .maxHeight, "Column": .gridColumn, "Row": .gridRow]
         return StringField(label:name,value:value.map { $0.formatted(.number.grouping(.never)) } ?? "") { text in
             if text.isEmpty { set(nil) }
-            else if let n = try? Double(text,format:.number), n.isFinite { set(max(1,min(32768,n))) }
+            else if let n = InspectorArithmetic.value(text), n.isFinite { set(max(1,min(32768,n))) }
         }.modifier(VariableAccessory(number: fields[name]))
     }
     private func track(_ flow:StackLayout,column:Bool) -> some View {
@@ -178,7 +178,7 @@ struct LayoutInspector: View {
         return StringField(label: name, value: first == second ? first.formatted(.number.grouping(.never)) : "",
                            placeholder: "Mixed", scrubValue: first, scrubRange: 0...8192,
                            inlineSymbol: horizontal ? "rectangle.lefthalf.inset.filled" : "rectangle.tophalf.inset.filled") { text in
-            guard let n = try? Double(text, format: .number), n.isFinite else { return }
+            guard let n = InspectorArithmetic.value(text), n.isFinite else { return }
             let v = min(8192, max(0, n))
             apply {
                 if horizontal { $0.stack?.left = v; $0.stack?.right = v }
@@ -234,7 +234,7 @@ struct LayoutInspector: View {
                                                 "Columns": .columns, "Min rows": .rows, "Col span": .columnSpan, "Row span": .rowSpan,
                                                 "All padding": .padding, "Left": .left, "Right": .right, "Top": .top, "Bottom": .bottom]
         return StringField(label:label,value:value.formatted(.number.grouping(.never).precision(.fractionLength(0...2))),scrubValue:value, scrubRange:lower...upper, inlineSymbol: symbol, accessory: accessory) { input in
-            if let number = try? Double(input,format:.number), number.isFinite { set(max(lower,min(upper,number))) }
+            if let number = InspectorArithmetic.value(input), number.isFinite { set(max(lower,min(upper,number))) }
         }.modifier(VariableAccessory(number: fields[label]))
     }
 }

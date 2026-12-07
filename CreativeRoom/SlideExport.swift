@@ -52,7 +52,7 @@ enum SlideExport {
                         }
                         pdf.insert(page, at: pdf.pageCount)
                     } else {
-                        rendered.append(try ExportedSlide(art: art, slide: slide, number: rendered.count + 1, images: images, morphObjects: morphSlides.contains(slide.id)))
+                        rendered.append(try ExportedSlide(art: art, slide: slide, number: rendered.count + 1, images: images, morphObjects: morphSlides.contains(slide.id), editable: format == .pptx || format == .ppt))
                     }
                 }
                 await Task.yield()
@@ -192,6 +192,11 @@ enum SlideExport {
                     CGRect(x: rect.minX + $0.minX * scale, y: rect.minY + $0.minY * scale, width: $0.width * scale, height: $0.height * scale)
                 } ?? rect
                 let name = picture.morphName ?? "Artwork " + String(i + 1)
+                if let layer = picture.native {
+                    pictures += PowerPointShape.xml(layer, id: i + 2, name: picture.morphName ?? layer.name,
+                                                    box: pictureRect, emu: emu, points: scale * 960 / max(size.width, size.height))
+                    continue
+                }
                 let rid = "artwork" + String(i+1)
                 slideRels += relationship(rid, "image", "../media/" + picture.file)
                 pictures += """

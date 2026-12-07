@@ -157,7 +157,7 @@ enum EffectRenderer {
 
     static func visualBounds(_ layer: Layer, children: [UUID?: [Layer]], exact: Bool = false, rotated: Bool = true) -> CGRect {
         var rect = layer.kind == .arrow ? layer.rect.union(layer.path().bounds) : layer.rect
-        if layer.kind == .text { rect = rect.union(layer.textDrawingRect) }
+        if layer.kind == .text { rect = rect.union(layer.textInkBounds) }
         if exact, let strokes = layer.strokes {
             for s in strokes where s.visible && s.maxWidth > 0 { rect = rect.union(layer.strokeOutline(s).boundingBoxOfPath) }
         }
@@ -239,9 +239,7 @@ enum EffectRenderer {
             var mask = original
             if shape.kind == .text, effect.kind == .glass, let glyphs = capture({
                 let bounds = shape.textDrawingRect
-                bounds.clip()
-                (shape.text as NSString).draw(with: bounds, options: [.usesLineFragmentOrigin, .usesFontLeading],
-                                              attributes: shape.textAttributes())
+                GlyphLayout(shape.attributedText, width: bounds.width).draw(at: bounds.origin)
             }) {
                 mask = glyphs
             } else if shape.hasClosedOutline, shape.kind != .text && shape.kind != .video && (shape.kind != .image || effect.kind == .glass),

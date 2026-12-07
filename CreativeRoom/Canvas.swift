@@ -583,6 +583,7 @@ final class DrawingView: NSView {
         case gradient(CanvasGradient, CanvasGradient.Target)
         case rotate(pivot: CGPoint, base: Double)
         case guide(CanvasGuide)
+        case stackSpacing(CanvasStackSpacing)
         case smartGap(SelectionSpacing, CGAffineTransform), smartMove(UUID, SmartSelection)
         case move, resize(ResizeHandle), draw(ShapeKind), pan, marquee
     }
@@ -1506,6 +1507,22 @@ final class DrawingView: NSView {
             path.lineWidth = 1 / scale
             path.stroke()
         }
+        if tool == .select, vectorID == nil, !inspecting, liveRoom?.commentOnly != true {
+            let handles = CanvasStackSpacing.handles(selection, scene: graph, scale: scale)
+            for h in handles {
+                let w = (h.horizontal ? 4.0 : 12.0) / scale, height = (h.horizontal ? 12.0 : 4.0) / scale
+                let rect = CGRect(x: h.point.x - w / 2, y: h.point.y - height / 2, width: w, height: height)
+                NSColor.systemPink.setFill()
+                NSBezierPath(roundedRect: rect, xRadius: 2 / scale, yRadius: 2 / scale).fill()
+            }
+            if case let .stackSpacing(active) = gesture, let layer = graph.byID[active.frame]?.layer,
+               let value = active.property.read(layer) {
+                let label = "\(active.property.rawValue.capitalized)  \(Int(value.rounded()))" as NSString
+                label.draw(at: CGPoint(x: active.point.x + 9 / scale, y: active.point.y + 6 / scale),
+                           withAttributes: [.font: NSFont.boldSystemFont(ofSize: 12 / scale),
+                                            .foregroundColor: NSColor.white, .backgroundColor: NSColor.systemPink])
+            }
+        }
         if tool == .select, vectorID == nil, !inspecting, let smart = SmartSelection(selection, scene:graph) {
             NSColor.systemPink.setFill()
             for (_, p) in smart.gapHandles { NSBezierPath(roundedRect:CGRect(x:p.x-3/scale,y:p.y-7/scale,width:6/scale,height:14/scale),xRadius:2/scale,yRadius:2/scale).fill() }
@@ -1803,6 +1820,12 @@ final class DrawingView: NSView {
             gesture = .draw(kind)
             draftID = UUID()
             ink = [start]
+        } else if tool == .select, liveRoom?.commentOnly != true,
+                  let handle = CanvasStackSpacing.handles(selection, scene: graph, scale: scale).first(where: {
+                      hypot($0.point.x - start.x, $0.point.y - start.y) * scale <= 7
+                  }) {
+            gesture = .stackSpacing(handle)
+            (handle.horizontal ? NSCursor.resizeLeftRight : NSCursor.resizeUpDown).set()
         } else if let smart = SmartSelection(selection, scene: graph),
                   let gap = smart.gapHandles.first(where: { hypot($0.1.x-start.x,$0.1.y-start.y)*scale < 7 }) {
             gesture = .smartGap(gap.0, smart.transform)
@@ -1883,6 +1906,9 @@ final class DrawingView: NSView {
             guides.removeAll { $0.id == guide.id }
             if bounds.insetBy(dx:20,dy:20).contains(screen) { guides.append(guide) }
             art.guides = guides.isEmpty ? nil : guides
+            preview = art
+        case let .stackSpacing(handle):
+            handle.apply(dx: dx, dy: dy, to: &art)
             preview = art
         case let .smartGap(control, transform):
             let t = transform.inverted()
@@ -2824,7 +2850,8 @@ final class DrawingView: NSView {
         }
         let r = item.rect
         let content = item.layer.textDrawingRect.offsetBy(dx: r.minX - item.layer.x, dy: r.minY - item.layer.y)
-        let editingBounds = r.union(content)
+        let ink = item.layer.textInkBounds.offsetBy(dx: r.minX - item.layer.x, dy: r.minY - item.layer.y)
+        let editingBounds = r.union(content).union(ink)
         // Keep TextKit in document points. Scaling the host scales glyphs and the caret
         // together without introducing a second line break calculation at the current zoom.
         let size = CGSize(width: max(2, r.width), height: editingBounds.height)

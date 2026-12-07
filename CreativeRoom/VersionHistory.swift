@@ -35,6 +35,46 @@ struct VersionArchive {
     }
 }
 
+extension Design {
+    mutating func restoreLayer(_ id: UUID, from saved: Artboard) throws {
+        let scene = saved.scene
+        guard let root = scene.byID[id] else { throw AssistantError("The saved layer could not be found.") }
+        var next = self
+        if !next.boards.contains(where: { $0.id == saved.id }) {
+            var page = saved
+            page.layers = []; page.comments = nil; page.startingFrame = nil
+            next.boards.append(page)
+        }
+        guard let index = next.boards.firstIndex(where: { $0.id == saved.id }) else { return }
+        var page = next.boards[index]
+        let branch = Set(scene.subtree([id]).map(\.id))
+        var restored = saved.layers.filter { branch.contains($0.id) }
+        if let parent = root.layer.parentID, !page.layers.contains(where: { $0.id == parent }),
+           let r = restored.firstIndex(where: { $0.id == id }) {
+            restored[r].parentID = nil
+            restored[r].x = root.rect.midX - root.layer.width / 2
+            restored[r].y = root.rect.midY - root.layer.height / 2
+            restored[r].setOrientation(root.toPage, flipX: root.layer.flippedX == true)
+        }
+        let existing = Dictionary(uniqueKeysWithValues: restored.map { ($0.id, $0) })
+        let present = Set(page.layers.map(\.id))
+        page.layers = page.layers.map { existing[$0.id] ?? $0 }
+        // Insert missing siblings beside their surviving saved neighbours.
+        for layer in restored where !present.contains(layer.id) {
+            let siblings = saved.layers.drop(while: { $0.id != layer.id }).dropFirst()
+            let nextSibling = siblings.first { $0.parentID == layer.parentID && present.contains($0.id) }
+            let position = nextSibling.flatMap { sibling in page.layers.firstIndex { $0.id == sibling.id } } ?? page.layers.count
+            page.layers.insert(layer, at: position)
+        }
+        guard Artboard.validLayers(page.layers) else { throw AssistantError("Restoring here would create an invalid layer hierarchy.") }
+        page.reflow()
+        next.boards[index] = page
+        next.refreshSlideNumbers()
+        guard next.hasReadableStructure else { throw AssistantError("This layer cannot be restored into the current document.") }
+        self = next
+    }
+}
+
 struct VersionHistoryPanel: View {
     @Binding var design: Design
     let identity: UUID
@@ -70,7 +110,18 @@ struct VersionHistoryPanel: View {
                         ScrollView {
                             ForEach(checkpoint.design.boards) { page in
                                 Text(page.name).font(.headline)
-                                Text("\(page.layers.count) layers").foregroundStyle(.secondary)
+                                Menu("Restore layer…") {
+                                    ForEach(page.scene.ordered) { item in
+                                        Button(String(repeating: "  ", count: item.depth) + item.layer.name) {
+                                            perform {
+                                                var updated = design
+                                                try updated.restoreLayer(item.id, from: page)
+                                                try archive.save(design, name: "Before restoring " + item.layer.name)
+                                                design = updated
+                                            }
+                                        }
+                                    }
+                                }.disabled(page.layers.isEmpty)
                                 HStack(alignment:.top) {
                                     VersionPagePreview(page:page,label:"Saved")
                                     if let current = design.boards.first(where:{ $0.id == page.id }) { VersionPagePreview(page:current,label:"Current") }

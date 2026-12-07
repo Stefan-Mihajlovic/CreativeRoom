@@ -76,7 +76,7 @@ extension Layer {
         } else {
             let percent = raw.hasSuffix("%")
             let number = (percent ? String(raw.dropLast()) : raw).trimmingCharacters(in: .whitespaces)
-            guard let value = Double(number.replacingOccurrences(of: ",", with: ".")), value.isFinite else { return }
+            guard let value = InspectorArithmetic.value(number), value.isFinite else { return }
             if percent {
                 let bounded = min(819200 / fontSize, max(0.1, value))
                 settings.lineHeightPercent = bounded
@@ -210,7 +210,7 @@ struct TypefaceInspector: View {
 
     private func metric(_ title: String, value: Double, range: ClosedRange<Double>, change: @escaping (Double) -> Void) -> some View {
         StringField(label: title, value: value.formatted(.number.grouping(.never).precision(.fractionLength(0...2))),scrubValue:value, scrubRange:range) { input in
-            if let number = try? Double(input, format: .number), number.isFinite {
+            if let number = InspectorArithmetic.value(input), number.isFinite {
                 change(min(range.upperBound, max(range.lowerBound, number)))
             }
         }.modifier(VariableAccessory(number: title == "Size" ? .fontSize : title == "Letter spacing" ? .tracking : nil))

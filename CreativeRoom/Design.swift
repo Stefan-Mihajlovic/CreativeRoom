@@ -151,6 +151,8 @@ struct Layer: Identifiable, Codable, Equatable {
     var visibilityVariable: UUID?
     var textRuns: [TextRun]?
     var textVariable: UUID?
+    var speakerNotes: String?
+    var isSlideNumber: Bool?
     var slideEffects: [SlideEffect]?
     var slideTransition: SlideTransition?
     var prototypeTarget: UUID?
@@ -229,7 +231,7 @@ struct Layer: Identifiable, Codable, Equatable {
 
     var measuredTextSize: CGSize {
         let measured = textExtent(wrappingAt: textResizing == .autoWidth ? .greatestFiniteMagnitude : max(1, width))
-        return CGSize(width: max(2, ceil(measured.width) + 2), height: max(fontSize * 1.3, ceil(measured.height) + 2))
+        return CGSize(width: max(2, ceil(measured.width) + 2), height: max(resolvedLineHeight > 0 ? 1 : fontSize * 1.3, ceil(measured.height) + 2))
     }
 
     mutating func sizeToText() {
@@ -248,7 +250,17 @@ struct Layer: Identifiable, Codable, Equatable {
     var textDrawingRect: CGRect {
         let lineBlockHeight = textExtent(wrappingAt: max(1, width)).height
         let offset = typography.resolvedVerticalAlignment.offset(for: height - lineBlockHeight)
-        return CGRect(x: x, y: y + offset, width: width, height: ceil(lineBlockHeight) + 1)
+        // TextKit takes all negative leading from above the baseline. Distribute it
+        // across both sides of the line box so tightly spaced text stays centered.
+        let natural = NSLayoutManager().defaultLineHeight(for: font)
+        let shift = resolvedLineHeight > 0 ? max(0, natural - resolvedLineHeight) / 2 : 0
+        return CGRect(x: x, y: y + offset + shift, width: width, height: ceil(lineBlockHeight) + 1)
+    }
+
+    var textInkBounds: CGRect {
+        let rect = textDrawingRect
+        guard resolvedLineHeight > 0 else { return rect }
+        return GlyphLayout(attributedText, width: rect.width).bounds(at: rect.origin)
     }
 
     mutating func resizeTextBox(widthChanged: Bool, heightChanged: Bool) {
@@ -485,12 +497,13 @@ struct Design: FileDocument, Codable, Equatable {
                 if design.version < 14 { design.boards[page].layers[index].migrateGlassTint() }
             }
         }
+        design.refreshSlideNumbers()
         design.version = max(3, design.version)
         return design
     }
 
     var hasReadableStructure: Bool {
-        (1...21).contains(version) && validVariableLibrary && !boards.isEmpty && Set(boards.map(\.id)).count == boards.count &&
+        (1...22).contains(version) && validVariableLibrary && !boards.isEmpty && Set(boards.map(\.id)).count == boards.count &&
         boards.allSatisfy { board in
             (1...8192).contains(board.width) && (1...8192).contains(board.height) && Artboard.validLayers(board.layers) && board.validComments && (board.guides ?? []).allSatisfy { $0.position.isFinite }
         }
@@ -552,6 +565,7 @@ struct Design: FileDocument, Codable, Equatable {
                 layer.componentValues != nil || layer.isComponentSlot != nil || layer.visibilityVariable != nil ||
                 layer.prototypeInteractions?.contains { [.setVariable,.conditional,.setMode,.openLink,.scrollTo,.changeTo].contains($0.action) } == true
             } }) { saved.version = 21 }
+        if boards.contains(where: { $0.layers.contains { $0.speakerNotes != nil || $0.isSlideNumber == true } }) { saved.version = 22 }
         saved.version = max(version,saved.version)
         return try encoder.encode(saved)
     }
@@ -572,6 +586,32 @@ extension NSColor {
         let c = usingColorSpace(.sRGB) ?? .black
         let channels = [c.redComponent, c.greenComponent, c.blueComponent]
         return channels.map { String(format: "%02X", Int((min(1, max(0, $0)) * 255).rounded())) }.joined()
+    }
+}
+
+/// The container controls wrapping. Glyphs may extend above and below its line fragments.
+struct GlyphLayout {
+    let storage: NSTextStorage
+    let layout = NSLayoutManager()
+    let container: NSTextContainer
+    let range: NSRange
+
+    init(_ text: NSAttributedString, width: CGFloat) {
+        storage = NSTextStorage(attributedString: text)
+        container = NSTextContainer(size: CGSize(width: max(1, width), height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        storage.addLayoutManager(layout)
+        layout.addTextContainer(container)
+        layout.ensureLayout(for: container)
+        range = layout.glyphRange(for: container)
+    }
+
+    func bounds(at origin: CGPoint) -> CGRect {
+        layout.boundingRect(forGlyphRange: range, in: container).offsetBy(dx: origin.x, dy: origin.y)
+    }
+
+    func draw(at origin: CGPoint) {
+        layout.drawGlyphs(forGlyphRange: range, at: origin)
     }
 }
 
@@ -790,9 +830,15 @@ enum BoardRenderer {
         guard layer.hasVisibleFill else { return }
         let rect = layer.textDrawingRect
         let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
-        context.clip(to: rect)
+        let tightLayout = layer.resolvedLineHeight > 0 ? GlyphLayout(layer.attributedText, width: rect.width) : nil
+        let inkBounds = tightLayout?.bounds(at: rect.origin) ?? rect
+        if tightLayout == nil { context.clip(to: rect) }
+        func drawGlyphs() {
+            if let tightLayout { tightLayout.draw(at: rect.origin) }
+            else { layer.attributedText.draw(with: rect, options: options) }
+        }
         guard layer.paint != nil, layer.textRuns == nil else {
-            layer.attributedText.draw(with: rect, options: options)
+            drawGlyphs()
             return
         }
 
@@ -801,23 +847,30 @@ enum BoardRenderer {
             if fills.count == 1, let paint = fills.first, paint.kind == .solid, let ink = paint.stops.first {
                 var attributes = layer.textAttributes()
                 attributes[.foregroundColor] = ink.color.withAlphaComponent(ink.alpha * (paint.opacity ?? 1))
-                (layer.text as NSString).draw(with: rect, options: options, attributes: attributes)
+                if tightLayout != nil {
+                    GlyphLayout(NSAttributedString(string: layer.text, attributes: attributes), width: rect.width).draw(at: rect.origin)
+                } else {
+                    (layer.text as NSString).draw(with: rect, options: options, attributes: attributes)
+                }
                 return
             }
         }
 
         func drawPaintedText(in cg: CGContext) {
+            cg.saveGState()
+            defer { cg.restoreGState() }
+            cg.clip(to: inkBounds)
             cg.beginTransparencyLayer(auxiliaryInfo: nil)
-            layer.attributedText.draw(with: rect, options: options)
+            drawGlyphs()
             cg.setBlendMode(.sourceIn)
-            layer.drawPaint(in: layer.rect.union(rect), context: cg)
+            layer.drawPaint(in: layer.rect.union(inkBounds), context: cg)
             cg.endTransparencyLayer()
         }
         guard forPDF else { drawPaintedText(in: context); return }
 
         // PDF cannot encode source-in. Composite just the painted glyphs on a
         // transparent bitmap, retaining TextKit's layout and fallback fonts.
-        let bounds = rect.intersection(context.boundingBoxOfClipPath).integral
+        let bounds = inkBounds.intersection(context.boundingBoxOfClipPath).integral
         guard !bounds.isEmpty else { return }
         let scale = min(3, 4096 / max(bounds.width, bounds.height))
         if let image = try? bitmap(in: bounds, scale: scale, drawContent: drawPaintedText) {

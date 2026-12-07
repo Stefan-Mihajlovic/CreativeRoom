@@ -44,7 +44,9 @@ enum WorkspaceChrome {
             lastCheckpoint = Date()
         } catch { NSLog("Version snapshot failed: %@", error.localizedDescription) }
     }
-    func receiveShared(_ value: Design) {
+    func receiveShared(_ incoming: Design) {
+        var value = incoming
+        value.refreshSlideNumbers()
         guard design != value else { return }
         hadRemoteEdits = true
         design = value
@@ -90,7 +92,10 @@ enum WorkspaceChrome {
         return true
     }
 
-    func replace(with next: Design, assistantReply: UUID? = nil) {
+    func replace(with proposal: Design, assistantReply: UUID? = nil) {
+        var numbered = proposal
+        numbered.refreshSlideNumbers()
+        let next = numbered
         guard room.phase != .joining, design != next else { return }
         if room.commentOnly {
             var allowed = design

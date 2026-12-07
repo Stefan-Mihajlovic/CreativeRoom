@@ -290,6 +290,7 @@ enum SVGExport {
             let textSize = content.size
             frame["y"] = n(content.minY)
             frame["height"] = n(textSize.height)
+            if layer.resolvedLineHeight > 0 { frame["overflow"] = "visible" }
             let clip = element("svg",frame)
             let font = layer.font
             let text = NSTextStorage(attributedString:layer.attributedText)

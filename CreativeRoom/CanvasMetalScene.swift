@@ -96,7 +96,7 @@ struct CanvasMetalScene {
             }
             if layer.kind == .text {
                 if layer.hasVisibleFill {
-                    for (path, fill) in textParts! { paint(path, fill, layer.rect.union(layer.textDrawingRect)) }
+                    for (path, fill) in textParts! { paint(path, fill, layer.rect.union(layer.textInkBounds)) }
                 }
             } else if layer.kind == .image, layer.paint == nil, layer.noFill != true, let data = layer.imageData {
                 paint(layer.path().cgPath, LayerPaint(image: data, stretch: true), layer.rect)
@@ -162,12 +162,14 @@ struct CanvasMetalScene {
                 }
             }
             guard !unsupported else { return nil }
-            let clip = CGPath(rect: rect, transform: nil)
+            func visible(_ path: CGPath) -> CGPath {
+                layer.resolvedLineHeight > 0 ? path : path.intersection(CGPath(rect: rect, transform: nil))
+            }
             if layer.paint != nil && layer.textRuns == nil {
                 let whole = CGMutablePath(); for key in order { whole.addPath(parts[key]!) }
-                return layer.fillStack.filter { $0.hidden != true }.map { (whole.intersection(clip), $0) }
+                return layer.fillStack.filter { $0.hidden != true }.map { (visible(whole), $0) }
             }
-            return order.map { (parts[$0]!.intersection(clip), LayerPaint($0)) }
+            return order.map { (visible(parts[$0]!), LayerPaint($0)) }
         }
         func texture(_ image: CGImage) -> MTLTexture? {
             // Normalize to the same sRGB premultiplied bytes used by Core Graphics.

@@ -93,6 +93,29 @@ final class CanvasMetalSceneTests: XCTestCase {
             }
         }
     }
+    @MainActor func testTightLineHeightKeepsInkAboveFirstLineFragment() async throws {
+        var title = Layer(kind: .text, name: "Naslov", x: 30, y: 20, width: 640, height: 190,
+                          text: "Prvi radni dan\nu State Farmu", fontSize: 78, bold: true)
+        title.fontName = "HelveticaNeue-Bold"
+        title.setFills([LayerPaint("231B20")])
+        title.setLineHeight(from: "52,8%")
+        let size = CGSize(width: 700, height: 240)
+        let page = Artboard(width: size.width, height: size.height, transparent: true, layers: [title])
+        let gpu = try await prepare(page, size: size)
+        let image = try XCTUnwrap(gpu.readback(size: size, origin: .zero, scale: 1))
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        let firstInk = Int(title.textOutline().boundingBoxOfPath.minY.rounded(.down))
+        let lineTop = Int(title.textDrawingRect.minY)
+        XCTAssertLessThan(firstInk + 4, lineTop)
+        let darkPixels = (firstInk..<lineTop).reduce(0) { count, y in
+            count + (30..<620).filter { x in
+                guard let color = bitmap.colorAt(x: x, y: y) else { return false }
+                return color.alphaComponent > 0.8 && color.redComponent < 0.3
+            }.count
+        }
+        XCTAssertGreaterThan(darkPixels, 200)
+    }
+
     @MainActor func testNativeImageTextureAndEffectGroupKeepCompleteCoverage() async throws {
         let source = Artboard(width: 80, height: 80, background: "FFFFFF", layers: [
             Layer(kind: .rectangle, name: "Red", x: 0, y: 0, width: 40, height: 40, fill: "FF0000"),

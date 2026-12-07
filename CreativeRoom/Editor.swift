@@ -40,6 +40,8 @@ struct Editor: View {
         }
     }
 
+    @State private var documentTool: DocumentTool?
+    @State private var propertySource: Layer?
     @State private var searchingLayers = false
     @State private var layerQuery = ""
     @FocusState private var searchFocused: Bool
@@ -133,6 +135,7 @@ struct Editor: View {
             HStack(spacing: 6) {
                 DocumentStrip(id: documentSession)
                 WindowHeaderDrag().frame(height:WorkspaceChrome.height).frame(minWidth:32,maxWidth:.infinity)
+                if !commentOnly && !devMode { documentToolsMenu }
                 if !commentOnly { iconButton("hexagon", "Design variables") { variableLibraryOpen = true } }
                 if let room { LiveControls(room:room) }
                 if !commentOnly {
@@ -152,6 +155,7 @@ struct Editor: View {
         }
         .ignoresSafeArea(.container, edges: .top)
         .background { DocumentTabHost(); EditorMenuBridge(id:documentSession, actions:actions) }
+        .sheet(item: $documentTool) { tool in documentToolSheet(tool) }
         .sheet(item:$vectorOperation) { operation in
             VectorStudioPanel(operation:operation,page:board,selection:selection) { result in
                 vectorTools.finish()
@@ -615,10 +619,60 @@ struct Editor: View {
         layerReveal = LayerReveal(target: id)
     }
 
+    private var documentToolsMenu: some View {
+        Menu {
+            Button("Find and replace…") { documentTool = .find }.keyboardShortcut("f", modifiers: [.command, .option])
+            Button("Replace fonts…") { documentTool = .fonts }
+            Button("Rename selected layers…") { documentTool = .rename }.disabled(editable.isEmpty)
+            Divider()
+            Button("Copy layer properties") { if let item = editable.first { CopiedProperties.copy(item) } }.disabled(editable.count != 1)
+            Button("Paste selected properties…") { showPasteProperties() }.disabled(editable.isEmpty)
+            if document.workspace == .slides {
+                Divider()
+                Button("Slide overview…") { documentTool = .slides }
+                Button("Insert slide number") { insertSlideNumber() }.disabled(screenID == nil)
+                Button("Number all slides") { insertSlideNumber(all: true) }
+                Button("Present with speaker notes") { present(withNotes: true) }.disabled(screenID == nil)
+            }
+        } label: { Image(systemName: "wrench.and.screwdriver") }
+            .menuStyle(.borderlessButton).fixedSize().help("Document tools").accessibilityLabel("Document tools")
+    }
+    private func showPasteProperties() {
+        guard let source = CopiedProperties.read() else { errorMessage = "Copy layer properties from a source layer first."; return }
+        propertySource = source; documentTool = .paste
+    }
+    private func jumpTo(_ page: UUID, _ layer: UUID) {
+        if page == board.id { revealMatch(layer) }
+        else { jumpLayer = layer; switchBoard(page) }
+    }
+    @ViewBuilder private func documentToolSheet(_ tool: DocumentTool) -> some View {
+        switch tool {
+        case .find, .fonts: DocumentTextSheet(design: $document, tool: tool, reveal: jumpTo)
+        case .rename: BatchRenameSheet(layers: editable) { names in editSelection { if let name = names[$0.id] { $0.name = name } } }
+        case .paste:
+            if let propertySource { PastePropertiesSheet(source: propertySource, targets: editable) { keys in editSelection { CopiedProperties.apply(keys, from: propertySource, to: &$0) } } }
+        case .slides:
+            SlideOverview(design: $document, export: { ids, format in
+                DispatchQueue.main.async { exportSlides(format, selection: ids) }
+            }, reveal: jumpTo)
+        }
+    }
+
+    private func insertSlideNumber(all: Bool = false) {
+        let ancestors = selection.union(selection.flatMap { scene.ancestors(of: $0) })
+        let target = board.slides.first { ancestors.contains($0.id) }?.id ?? screenID
+        let ids = all ? Set(document.boards.flatMap { $0.slides.map(\.id) }) : Set([target].compactMap { $0 })
+        var next = document
+        let added = next.insertSlideNumbers(on: ids)
+        document = next
+        if !all, let id = added.first { selection = [id] }
+    }
+
     private var slideNavigator: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("Slides").font(.headline)
+                if !commentOnly && !devMode { iconButton("rectangle.grid.2x2", "Slide overview") { documentTool = .slides } }
                 Spacer()
                 if exportingSlides { ProgressView().controlSize(.small).accessibilityLabel("Exporting slide deck") }
                 Menu {
@@ -666,7 +720,8 @@ struct Editor: View {
         }
     }
 
-    private func exportSlides(_ format: SlideFormat) {
+    private func exportSlides(_ format: SlideFormat) { exportSlides(format, selection: nil) }
+    private func exportSlides(_ format: SlideFormat, selection: Set<UUID>?) {
         guard !exportingSlides else { return }
         let converter = format == .ppt ? SlideExport.libreOffice() : nil
         if format == .ppt && converter == nil {
@@ -677,7 +732,7 @@ struct Editor: View {
         panel.allowedContentTypes = [UTType(filenameExtension: format.rawValue) ?? .data]
         panel.nameFieldStringValue = title + "." + format.rawValue
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let snapshot = document
+        let snapshot = selection.map(document.exportingSlides) ?? document
         exportingSlides = true
         Task { @MainActor in
             defer { exportingSlides = false }
@@ -686,12 +741,13 @@ struct Editor: View {
         }
     }
 
-    private func present() {
+    private func present() { present(withNotes: false) }
+    private func present(withNotes: Bool) {
         if document.workspace == .slides {
             let slides = board.slides.filter(\.visible)
             let ancestry = selection.union(selection.flatMap { self.scene.ancestors(of: $0) })
             guard let start = slides.first(where: { $0.id == board.startingFrame }) ?? slides.first(where: { ancestry.contains($0.id) }) ?? slides.first else { return }
-            player.present(board, frame: start.id, device: .bare, bars: false, slideshow: true, pages: document.boards, design:document)
+            player.present(board, frame: start.id, device: .bare, bars: false, slideshow: true, pages: document.boards, design:document, presenter: withNotes)
             return
         }
         guard let id = screenID else { return }
@@ -713,6 +769,10 @@ struct Editor: View {
         if let slide = board.slides.first(where: { ancestry.contains($0.id) }) {
             Divider()
             if slide.id == layer.id {
+                fieldCaption("Speaker notes")
+                TextField("Notes for the presenter", text: Binding(get: { slide.speakerNotes ?? "" }, set: { value in
+                    edit(slide.id) { $0.speakerNotes = value.isEmpty ? nil : value }
+                }), axis: .vertical).lineLimit(2...8).disabled(slide.locked)
                 SlideTransitionInspector(transition: Binding(get: { slide.slideTransition ?? SlideTransition() }, set: { value in
                     edit(slide.id) { $0.slideTransition = value.kind == .none ? nil : value }
                 })).disabled(slide.locked)
@@ -957,7 +1017,7 @@ struct Editor: View {
             ForEach([true, false], id: \.self) { x in
                 let position = vectorTools.position.map { Double(x ? $0.x : $0.y) }
                 StringField(label: x ? "X" : "Y", value: position?.formatted(.number.grouping(.never).precision(.fractionLength(0...2))) ?? "") { text in
-                    if let n = try? Double(text, format: .number), n.isFinite { vectorTools.move(x, n) }
+                    if let n = InspectorArithmetic.value(text), n.isFinite { vectorTools.move(x, n) }
                 }
             }
         }.disabled(vectorTools.count == 0)
@@ -996,9 +1056,30 @@ struct Editor: View {
     }
 
     private func editSelection(_ mutation: (inout Layer) -> Void) {
+        let ids = Set(editable.map(\.id))
         changeBoard { page in
-            for i in page.layers.indices where selection.contains(page.layers[i].id) {
+            for i in page.layers.indices where ids.contains(page.layers[i].id) {
                 mutation(&page.layers[i])
+            }
+        }
+    }
+
+    private func selectionField(_ layers: [Layer], _ label: String, _ property: NumberProperty) -> some View {
+        sharedNumber(label, layers.compactMap(property.read), property.range, relative: { delta in
+            editSelection { layer in
+                guard let old = property.read(layer) else { return }
+                let previous = layer
+                let next = min(property.range.upperBound, max(property.range.lowerBound, old + delta))
+                if property == .fontSize { layer.fontSize = next; layer.reconcileTextStyle(afterEditing: previous) }
+                else { property.write(next, to: &layer); layer.reconcileTextStyle(afterEditing: previous) }
+            }
+        }) { number in
+            editSelection { layer in
+                if property == .fontSize {
+                    let previous = layer
+                    layer.fontSize = number
+                    layer.reconcileTextStyle(afterEditing: previous)
+                } else { let previous = layer; property.write(number, to: &layer); layer.reconcileTextStyle(afterEditing: previous) }
             }
         }
     }
@@ -1012,8 +1093,8 @@ struct Editor: View {
             if siblings {
                 fieldCaption("Coordinates")
                 HStack {
-                    sharedNumber("X", layers.map(\.x)) { v in editSelection { $0.x = v } }
-                    sharedNumber("Y", layers.map(\.y)) { v in editSelection { $0.y = v } }
+                    selectionField(layers, "X", .x)
+                    selectionField(layers, "Y", .y)
                 }.disabled(!freePosition)
             }
             let common = layers.first.flatMap { first in layers.allSatisfy { $0.angle == first.angle } ? first.angle : nil } as Double?
@@ -1026,12 +1107,8 @@ struct Editor: View {
         inspectorSection("Layout") {
             fieldCaption("Dimensions")
             HStack {
-                sharedNumber("W", layers.map(\.width), 1...32768) { v in
-                    editSelection { $0.width = v; $0.widthMode = .fixed; $0.resizeTextBox(widthChanged: true, heightChanged: false) }
-                }
-                sharedNumber("H", layers.map(\.height), 1...32768) { v in
-                    editSelection { $0.height = v; $0.heightMode = .fixed; $0.resizeTextBox(widthChanged: false, heightChanged: true) }
-                }
+                selectionField(layers, "W", .width)
+                selectionField(layers, "H", .height)
             }.disabled(layers.contains { $0.isGroup == true })
             if freePosition {
                 ForEach(SelectionSpacing.controls(for: layers), id: \.axis) { control in
@@ -1043,7 +1120,7 @@ struct Editor: View {
         }
         inspectorSection("Appearance") {
             HStack {
-                sharedNumber("Opacity %", layers.map { $0.opacity * 100 }, 0...100) { v in editSelection { $0.opacity = v / 100 } }
+                selectionField(layers, "Opacity %", .opacity)
                 if layers.allSatisfy({ $0.supportsCornerRadius }) {
                     cornerControl(layers, apply: editSelection)
                 }
@@ -1057,9 +1134,9 @@ struct Editor: View {
         }
         if layers.allSatisfy({ $0.kind == .text }) {
             inspectorSection("Typography") {
-                sharedNumber("Size", layers.map(\.fontSize), 1...1024) { size in
-                    editSelection { $0.fontSize = size; $0.fitEditedText() }
-                }
+                selectionField(layers, "Size", .fontSize)
+                selectionField(layers, "Letter spacing", .tracking)
+                selectionField(layers, "Line height (px)", .lineHeight)
             }
         }
         if let first = layers.first, layers.allSatisfy(\.supportsFillInspector) {
@@ -1110,12 +1187,13 @@ struct Editor: View {
     }
 
     private func sharedNumber(_ label: String, _ values: [Double], _ range: ClosedRange<Double> = -100000...100000,
-                              _ apply: @escaping (Double) -> Void) -> some View {
+                              relative: ((Double) -> Void)? = nil, _ apply: @escaping (Double) -> Void) -> some View {
         let first = values.first ?? 0
         let uniform = values.allSatisfy { abs($0 - first) < 0.00001 }
         return StringField(label: label, value: uniform ? first.formatted(.number.grouping(.never).precision(.fractionLength(0...2))) : "",
                            placeholder: "Mixed", scrubValue: first, scrubRange: range) { input in
-            guard let n = try? Double(input, format: .number), n.isFinite else { return }
+            if let relative, let delta = InspectorArithmetic.relativeDelta(input) { relative(delta); return }
+            guard let n = InspectorArithmetic.value(input), n.isFinite else { return }
             apply(min(range.upperBound, max(range.lowerBound, n)))
         }
     }
@@ -1266,7 +1344,7 @@ struct Editor: View {
                 StringField(label: "Rotation", value: angle.map { $0.formatted(.number.grouping(.never).precision(.fractionLength(0...2))) + "°" } ?? "",
                             placeholder: "Mixed", scrubValue: angle ?? 0, inlineSymbol: "angle") { input in
                     let text = input.replacingOccurrences(of: "°", with: "").trimmingCharacters(in: .whitespaces)
-                    if let v = try? Double(text, format: .number), v.isFinite { apply(Layer.normalizedAngle(v)) }
+                    if let v = InspectorArithmetic.value(text), v.isFinite { apply(Layer.normalizedAngle(v)) }
                 }
                 HStack(spacing: 0) {
                     ForEach(Artboard.TransformAction.allCases, id: \.self) { action in
@@ -1314,7 +1392,7 @@ struct Editor: View {
         let first = values.first ?? 0
         let text = values.allSatisfy { $0 == first } ? first.formatted(.number.grouping(.never)) : ""
         return StringField(label: label, value: text, placeholder: "Mixed", scrubValue: first, scrubRange: 0...8192, accessory: accessory) { input in
-            if let n = try? Double(input, format: .number), n.isFinite { apply(max(0, min(8192, n))) }
+            if let n = InspectorArithmetic.value(input), n.isFinite { apply(max(0, min(8192, n))) }
         }.modifier(VariableAccessory(number: property))
     }
 
@@ -1411,6 +1489,17 @@ struct Editor: View {
         var rows: [QuickCommand] = []
         func add(_ title: String, _ icon: String, when enabled: Bool = true, _ run: @escaping () -> Void) {
             if enabled && matches(title) { rows.append(QuickCommand(id:"action:" + title,title:title,icon:icon,run:run)) }
+        }
+        if !commentOnly && !devMode {
+            for tool in [DocumentTool.find, .fonts] { add(tool.rawValue, "magnifyingglass") { documentTool = tool } }
+            add("Rename selected layers", "pencil", when: !editable.isEmpty) { documentTool = .rename }
+            add("Copy layer properties", "doc.on.doc", when: editable.count == 1) { if let item = editable.first { CopiedProperties.copy(item) } }
+            add("Paste selected properties", "list.clipboard", when: !editable.isEmpty) { showPasteProperties() }
+            if document.workspace == .slides {
+                add("Slide overview", "rectangle.grid.2x2") { documentTool = .slides }
+                add("Insert slide number", "number") { insertSlideNumber() }
+                add("Present with speaker notes", "play") { present(withNotes: true) }
+            }
         }
         add("Check accessibility", "accessibility", when:!commentOnly) { accessibilityOpen = true }
         add("Mockup Studio", "cube.transparent", when:!commentOnly && !devMode) { mockupStudioOpen = true }
@@ -1670,7 +1759,7 @@ struct Editor: View {
                         accessory: AnyView? = nil, _ apply: @escaping (Double)->Void) -> some View {
         let fields: [String: NumberProperty] = ["X": .x, "Y": .y, "W": .width, "H": .height, "Radius": .radius, "Opacity %": .opacity, "Points": .sides, "Sides": .sides]
         return StringField(label:label,value:value.formatted(.number.grouping(.never).precision(.fractionLength(0...2))),scrubValue:value, scrubRange:range, accessory: accessory) { input in
-            if let n = try? Double(input,format:.number), n.isFinite { apply(min(range.upperBound,max(range.lowerBound,n))) }
+            if let n = InspectorArithmetic.value(input), n.isFinite { apply(min(range.upperBound,max(range.lowerBound,n))) }
         }.modifier(VariableAccessory(number: fields[label]))
     }
     private func changeBoard(_ mutation: (inout Artboard)->Void) {

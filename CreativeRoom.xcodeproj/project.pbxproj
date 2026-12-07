@@ -43,6 +43,7 @@
 		32C8FBFC57FB268579125773 /* ShaderParameters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 940AF1811194815B473A1299 /* ShaderParameters.swift */; };
 		33DF4124BBE36072C41D5FBA /* StrokeInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACB1AAE86E070094CF371ADD /* StrokeInspector.swift */; };
 		35564E1E1CC202E30BAAA22B /* Comments.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD3F102FFD44C57D3AFA88 /* Comments.swift */; };
+		379B37E7A3D81C8A7786D5D5 /* CanvasStackSpacing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EEF4147FDE2E7D32507713C /* CanvasStackSpacing.swift */; };
 		3B26929C41A2BD38B41D7DE2 /* Starter Designs in Resources */ = {isa = PBXBuildFile; fileRef = 53FBA66DF2E38AB664A22E51 /* Starter Designs */; };
 		3C43EECFD288CAC6FE8DD3E7 /* AssistantLayoutCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E910D2DEB764DEAA76765BD /* AssistantLayoutCheck.swift */; };
 		3CFD2BEDAB76FC3C75CEE23F /* GlassTinted.png in Resources */ = {isa = PBXBuildFile; fileRef = ABDCB181D12C2991C9097657 /* GlassTinted.png */; };
@@ -58,7 +59,9 @@
 		4F9E6B4E29D6DFE50CF0245F /* MockupModelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69A0FC7AD5D41E11E534D5AD /* MockupModelStore.swift */; };
 		50C87E395997B4AC96950690 /* ChatGPTDesignPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82D2102344103A58047A5A89 /* ChatGPTDesignPanel.swift */; };
 		51DCB37F014BBE5CF8F10F04 /* PaintAndCommentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62115A62718E1C5BD712EFCC /* PaintAndCommentTests.swift */; };
+		52842D057430F7DC3464DC07 /* PowerPointShape.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CFAA8E177C650FA83C2EB51 /* PowerPointShape.swift */; };
 		52D982D5B50762540C4B4196 /* CanvasPerformanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67A3EAEF737973ABA174819B /* CanvasPerformanceTests.swift */; };
+		55CCD96CD68F43F411C034BE /* DocumentEditingTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DB544EBAFA0BAC84AC21952 /* DocumentEditingTools.swift */; };
 		56DE27A9E1206765735EA27E /* Mobile UI Kit.creativeroom in Resources */ = {isa = PBXBuildFile; fileRef = 8C464F34C174A74591084F78 /* Mobile UI Kit.creativeroom */; };
 		600E53419CADE92FEC68EB7C /* LayerEffects.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A205CC9B871953C349BB6A0 /* LayerEffects.swift */; };
 		60DA52CEA91A794334553F4C /* PresentationMaster.zip in Resources */ = {isa = PBXBuildFile; fileRef = D31FD5BAE1FB131EE305DF5E /* PresentationMaster.zip */; };
@@ -83,6 +86,7 @@
 		865D4ED529981AB55EC46751 /* SmartTransition.swift in Sources */ = {isa = PBXBuildFile; fileRef = EECC811DE215479FB76C8915 /* SmartTransition.swift */; };
 		8A055FD8A4414F32A36E20E1 /* StudioBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 534938B97159211DB989460A /* StudioBanner.swift */; };
 		8A64C87666BE1A3BAE6558AC /* LiveRoomTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 895F294F1C79B15BA0F10AAD /* LiveRoomTests.swift */; };
+		8DEE31477C371379320EF7F1 /* InspectorArithmetic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D4B91B0B5E63DEAD23D15EE /* InspectorArithmetic.swift */; };
 		8E980CA4DF704034E5B14590 /* EditorInteractionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89420E95EB0A617991CE4101 /* EditorInteractionTests.swift */; };
 		8F7049D5D022554741DD4B2A /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = F9E922B813CC1CE554B0CA57 /* LICENSE */; };
 		914E59BA4D9880493553AFE8 /* MockupModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9044BCD21895B9940874965 /* MockupModel.swift */; };
@@ -107,6 +111,7 @@
 		AB3614298CC7AF6437EF4096 /* MockupAssets in Resources */ = {isa = PBXBuildFile; fileRef = 687270222189B87B3712361C /* MockupAssets */; };
 		AE238FD7C5DCB77684700FBC /* EditorSceneIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DF39CFF9E47F82741D15AF2 /* EditorSceneIndex.swift */; };
 		AE6E9AD29AA751C7FCC4E5A1 /* LibraryAndLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468FE421BAFFD37FED639EB9 /* LibraryAndLayoutTests.swift */; };
+		AF0ED558A1B1FCEDCF2983AE /* LocalEditingToolsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AECF982F95B1EEDED68F8C67 /* LocalEditingToolsTests.swift */; };
 		B6E3EA057688E6DE31CA6BF3 /* DocumentTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24B1CFBD8CB49468645E046F /* DocumentTabs.swift */; };
 		BB73575D45B331515C84761E /* AccessibilityMotionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97D4943CFBF364AD4A04C9A5 /* AccessibilityMotionTests.swift */; };
 		BE82D32D892701E3C9A0075C /* VectorStudioTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B149E32455AB84C9FA5EECF /* VectorStudioTests.swift */; };
@@ -138,6 +143,7 @@
 		ED82732C20A98AD818602727 /* StudioProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54E2D8B2DF254DF10DB099DA /* StudioProfile.swift */; };
 		EDE9E2A6F01DD2CB3E7C7E73 /* MediaWorkspaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AA4A942335FB11C30CE5685 /* MediaWorkspaceTests.swift */; };
 		F250BBB610F3C631E7EC6F92 /* DesignWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD9FE8F80C206A1EA1789846 /* DesignWorkspace.swift */; };
+		F30BE6134B550B6823F9A6A3 /* SlideOrganizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 453985B1BC51D54AF3466D59 /* SlideOrganizer.swift */; };
 		F3C289269C64AB6F0EEE5948 /* FigmaClipboard.header in Resources */ = {isa = PBXBuildFile; fileRef = 593339FA4CD0EA84ED792CEB /* FigmaClipboard.header */; };
 		F454BC596FE5FFDC4A05FF27 /* FigmaShapes.bin in Resources */ = {isa = PBXBuildFile; fileRef = 05F808BE96C65392E1E94359 /* FigmaShapes.bin */; };
 		F491592A6B1952B3BEB8E40A /* StudioAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 010D364C6295ACCAA142BD11 /* StudioAppearance.swift */; };
@@ -193,15 +199,19 @@
 		39ED2EE9EC378A26692031EB /* RichText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RichText.swift; sourceTree = "<group>"; };
 		3B328F054CA87C87F9BC09FA /* TypefaceInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypefaceInspector.swift; sourceTree = "<group>"; };
 		3C67655B4BC0A12BD94A5667 /* CreativeRoomApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreativeRoomApp.swift; sourceTree = "<group>"; };
+		3CFAA8E177C650FA83C2EB51 /* PowerPointShape.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PowerPointShape.swift; sourceTree = "<group>"; };
+		3DB544EBAFA0BAC84AC21952 /* DocumentEditingTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentEditingTools.swift; sourceTree = "<group>"; };
 		3DF39CFF9E47F82741D15AF2 /* EditorSceneIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorSceneIndex.swift; sourceTree = "<group>"; };
 		3EE8A4790113D6AE50759E86 /* ComponentProperties.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComponentProperties.swift; sourceTree = "<group>"; };
 		3F6F45DCAE0DF9D5DF10C5E4 /* SharedProjectsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedProjectsView.swift; sourceTree = "<group>"; };
 		424470B5C78AD8EBA4759BB1 /* PrototypeState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrototypeState.swift; sourceTree = "<group>"; };
 		4413BFEA93FADDEE3969E480 /* LayoutInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutInspector.swift; sourceTree = "<group>"; };
+		453985B1BC51D54AF3466D59 /* SlideOrganizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlideOrganizer.swift; sourceTree = "<group>"; };
 		468FE421BAFFD37FED639EB9 /* LibraryAndLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryAndLayoutTests.swift; sourceTree = "<group>"; };
 		4963BF6343D48D12923A9163 /* CodexDesignClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexDesignClient.swift; sourceTree = "<group>"; };
 		4A8AED19A4D6514905115F8D /* DocumentViewport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentViewport.swift; sourceTree = "<group>"; };
 		4AD3F30F31CF03EF1028164C /* FigmaVector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FigmaVector.swift; sourceTree = "<group>"; };
+		4D4B91B0B5E63DEAD23D15EE /* InspectorArithmetic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorArithmetic.swift; sourceTree = "<group>"; };
 		4D6F50778362CCCF4CF42CFE /* Spacing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Spacing.swift; sourceTree = "<group>"; };
 		4DD2C53AF9B6B5E8FF667568 /* VectorEditing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VectorEditing.swift; sourceTree = "<group>"; };
 		52800EF4B53F5A389D89F6DD /* CommandKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandKeys.swift; sourceTree = "<group>"; };
@@ -227,6 +237,7 @@
 		6BB732866BA1DD4E87141BA3 /* ClaudeDesignClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeDesignClient.swift; sourceTree = "<group>"; };
 		6C999A2549437C2AD9DE1759 /* PageSceneTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageSceneTests.swift; sourceTree = "<group>"; };
 		6DE9521CF8C33FB6F4586448 /* ProjectHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectHome.swift; sourceTree = "<group>"; };
+		6EEF4147FDE2E7D32507713C /* CanvasStackSpacing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasStackSpacing.swift; sourceTree = "<group>"; };
 		7071092FDAAC7BC1FD9FF6C7 /* FramePresets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FramePresets.swift; sourceTree = "<group>"; };
 		711E885F99930A4CA9BC66A2 /* ImageAdjustments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageAdjustments.swift; sourceTree = "<group>"; };
 		72458510A8B8A86580E4D018 /* ChatGPTDesignClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTDesignClient.swift; sourceTree = "<group>"; };
@@ -267,6 +278,7 @@
 		ACB1AAE86E070094CF371ADD /* StrokeInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrokeInspector.swift; sourceTree = "<group>"; };
 		AD4F966FFB944B4CB640E020 /* PrototypeInteraction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrototypeInteraction.swift; sourceTree = "<group>"; };
 		AE9A4D6446BAD0BAA655ECEE /* SelectionToolsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectionToolsTests.swift; sourceTree = "<group>"; };
+		AECF982F95B1EEDED68F8C67 /* LocalEditingToolsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalEditingToolsTests.swift; sourceTree = "<group>"; };
 		B1CE73AEC702E89215D14EE3 /* AppearanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceTests.swift; sourceTree = "<group>"; };
 		B4439FFDF6066E97FD0BA869 /* ModelProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelProvider.swift; sourceTree = "<group>"; };
 		B462CE17C08D8A1D8D1F0228 /* DesignChatAttachment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignChatAttachment.swift; sourceTree = "<group>"; };
@@ -357,6 +369,7 @@
 				F9D3FE2E27CE90854D192FD9 /* CanvasGPU.swift */,
 				A596025CCEAB0D6D560CAEDD /* CanvasMetalScene.swift */,
 				E88C21F0387B920134DE059A /* CanvasShader.swift */,
+				6EEF4147FDE2E7D32507713C /* CanvasStackSpacing.swift */,
 				72458510A8B8A86580E4D018 /* ChatGPTDesignClient.swift */,
 				82D2102344103A58047A5A89 /* ChatGPTDesignPanel.swift */,
 				1977B4BB4892467F83978B20 /* ChatGPTLogin.swift */,
@@ -378,6 +391,7 @@
 				5BA312805D14610A211376B9 /* DesignVariables.swift */,
 				DD9FE8F80C206A1EA1789846 /* DesignWorkspace.swift */,
 				D952A32594E444BDC1DC7427 /* DevHandoff.swift */,
+				3DB544EBAFA0BAC84AC21952 /* DocumentEditingTools.swift */,
 				24B1CFBD8CB49468645E046F /* DocumentTabs.swift */,
 				4A8AED19A4D6514905115F8D /* DocumentViewport.swift */,
 				CB53A18C53F05FA57389C5C0 /* Editor.swift */,
@@ -396,6 +410,7 @@
 				617D25C88045B510F0D67C9A /* ImageCrop.swift */,
 				3882780D77C7B7EEC51A44E6 /* ImageRasterCache.swift */,
 				B5AF7C2EF026C3236E805C2F /* InlineName.swift */,
+				4D4B91B0B5E63DEAD23D15EE /* InspectorArithmetic.swift */,
 				8A205CC9B871953C349BB6A0 /* LayerEffects.swift */,
 				DE6923B912D6AD7560B74B9B /* LayerPaste.swift */,
 				CF4B699422F23D07C1BF4B7C /* LayoutGuides.swift */,
@@ -415,6 +430,7 @@
 				BF16F40641B982CC00FFD6C1 /* PageScene.swift */,
 				988E8CCB32347D2D0C64A117 /* Paint.swift */,
 				86D1B547ADC0E93778351D3A /* PaintInspector.swift */,
+				3CFAA8E177C650FA83C2EB51 /* PowerPointShape.swift */,
 				D31FD5BAE1FB131EE305DF5E /* PresentationMaster.zip */,
 				6DE9521CF8C33FB6F4586448 /* ProjectHome.swift */,
 				0FD40637AA8F409C78062AED /* Prototype.swift */,
@@ -433,6 +449,7 @@
 				D01496F1A4468A9FCFCD50B7 /* SlideExport.swift */,
 				9646E91A02B0A6D887EC377A /* SlideExportMotion.swift */,
 				A55B310773F8E6DDBDBE4946 /* SlideMotion.swift */,
+				453985B1BC51D54AF3466D59 /* SlideOrganizer.swift */,
 				E2BDCA9F0A4341673565F679 /* SmartSelection.swift */,
 				EECC811DE215479FB76C8915 /* SmartTransition.swift */,
 				4D6F50778362CCCF4CF42CFE /* Spacing.swift */,
@@ -505,6 +522,7 @@
 				7DFEFC99A1361FC061CEFDB4 /* FigmaClipboardTests.swift */,
 				468FE421BAFFD37FED639EB9 /* LibraryAndLayoutTests.swift */,
 				895F294F1C79B15BA0F10AAD /* LiveRoomTests.swift */,
+				AECF982F95B1EEDED68F8C67 /* LocalEditingToolsTests.swift */,
 				7AA4A942335FB11C30CE5685 /* MediaWorkspaceTests.swift */,
 				EE1BC07CC92E22F75D796349 /* MockupTests.swift */,
 				6C999A2549437C2AD9DE1759 /* PageSceneTests.swift */,
@@ -729,6 +747,7 @@
 				C7461B843063E62E283A58E2 /* FigmaClipboardTests.swift in Sources */,
 				AE6E9AD29AA751C7FCC4E5A1 /* LibraryAndLayoutTests.swift in Sources */,
 				8A64C87666BE1A3BAE6558AC /* LiveRoomTests.swift in Sources */,
+				AF0ED558A1B1FCEDCF2983AE /* LocalEditingToolsTests.swift in Sources */,
 				EDE9E2A6F01DD2CB3E7C7E73 /* MediaWorkspaceTests.swift in Sources */,
 				3214D37DAB775EC119EE7D62 /* MockupTests.swift in Sources */,
 				0C7A8E6052B3B62262257C57 /* PageSceneTests.swift in Sources */,
@@ -754,6 +773,7 @@
 				6EB2B844C20160C120737948 /* CanvasGPU.swift in Sources */,
 				77F6CE262234EFD966CBA661 /* CanvasMetalScene.swift in Sources */,
 				EC1D7CBAE1C9E3C3A9902A03 /* CanvasShader.swift in Sources */,
+				379B37E7A3D81C8A7786D5D5 /* CanvasStackSpacing.swift in Sources */,
 				D6A3695CDE341B0CF46C7089 /* ChatGPTDesignClient.swift in Sources */,
 				50C87E395997B4AC96950690 /* ChatGPTDesignPanel.swift in Sources */,
 				0D7084FCF7DD7EAEC4449363 /* ChatGPTLogin.swift in Sources */,
@@ -775,6 +795,7 @@
 				9BEA92F3D0893A26404A69DC /* DesignVariables.swift in Sources */,
 				F250BBB610F3C631E7EC6F92 /* DesignWorkspace.swift in Sources */,
 				4572BEE65E1E09DC8AE44F2C /* DevHandoff.swift in Sources */,
+				55CCD96CD68F43F411C034BE /* DocumentEditingTools.swift in Sources */,
 				B6E3EA057688E6DE31CA6BF3 /* DocumentTabs.swift in Sources */,
 				9D3C6A5F936F41EF1D80285F /* DocumentViewport.swift in Sources */,
 				0AA4E37C8F5ECACEEB3EE045 /* Editor.swift in Sources */,
@@ -792,6 +813,7 @@
 				4C10D0FE767464F7BC9A7D39 /* ImageCrop.swift in Sources */,
 				D2E593358F444209A65197BD /* ImageRasterCache.swift in Sources */,
 				0648DD2887DEC0F2C5BBDB1A /* InlineName.swift in Sources */,
+				8DEE31477C371379320EF7F1 /* InspectorArithmetic.swift in Sources */,
 				600E53419CADE92FEC68EB7C /* LayerEffects.swift in Sources */,
 				91D470C6FF0EC6EB1E28C383 /* LayerPaste.swift in Sources */,
 				FDE0D35CEF036C5F1FE2B1A2 /* LayoutGuides.swift in Sources */,
@@ -811,6 +833,7 @@
 				4ADD732F6EA73CDCE7DDAADE /* PageScene.swift in Sources */,
 				03B8A2857882C82C1351F7B5 /* Paint.swift in Sources */,
 				F530FF8BD4FAA8D0DDD9ADF6 /* PaintInspector.swift in Sources */,
+				52842D057430F7DC3464DC07 /* PowerPointShape.swift in Sources */,
 				96DC82DC2572FD96EAAAC5DB /* ProjectHome.swift in Sources */,
 				9CD04E234F5C5F3DAC03DC5D /* Prototype.swift in Sources */,
 				D9F52A883163444642203DAD /* PrototypeInteraction.swift in Sources */,
@@ -829,6 +852,7 @@
 				D20CE29C1643B4A15944E50E /* SlideExport.swift in Sources */,
 				63126B3E0D5D39F60A05C967 /* SlideExportMotion.swift in Sources */,
 				E4939B760F916DA48884FEA9 /* SlideMotion.swift in Sources */,
+				F30BE6134B550B6823F9A6A3 /* SlideOrganizer.swift in Sources */,
 				A083235D163387D9C8E68C63 /* SmartSelection.swift in Sources */,
 				865D4ED529981AB55EC46751 /* SmartTransition.swift in Sources */,
 				6D1F4D610C3C9004484870C6 /* Spacing.swift in Sources */,
@@ -1006,14 +1030,14 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 115;
+				CURRENT_PROJECT_VERSION = 117;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = CreativeRoom/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.12;
+				MARKETING_VERSION = 0.1.13;
 				PRODUCT_BUNDLE_IDENTIFIER = "studio.creativeroom.editor$(CREATIVEROOM_BUNDLE_SUFFIX)";
 				SDKROOT = macosx;
 			};
@@ -1041,14 +1065,14 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 115;
+				CURRENT_PROJECT_VERSION = 117;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = CreativeRoom/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.12;
+				MARKETING_VERSION = 0.1.13;
 				PRODUCT_BUNDLE_IDENTIFIER = "studio.creativeroom.editor$(CREATIVEROOM_BUNDLE_SUFFIX)";
 				SDKROOT = macosx;
 			};

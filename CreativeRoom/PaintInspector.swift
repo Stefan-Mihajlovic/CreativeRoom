@@ -451,7 +451,7 @@ private struct PaintPercentage: View {
     }
     private func commit() {
         let raw = draft.replacingOccurrences(of:"%",with:"").trimmingCharacters(in:.whitespaces)
-        if let n = try? Double(raw,format:.number), n.isFinite {
+        if let n = InspectorArithmetic.value(raw), n.isFinite {
             let bounded = min(100,max(0,n.rounded()))
             if bounded != value { apply(bounded) }
             draft = bounded.formatted(.number.grouping(.never).precision(.fractionLength(0...2)))
@@ -1057,7 +1057,7 @@ private struct EffectControls: View {
             Text(isPercent ? title + " %" : title).frame(width: 54, alignment: .leading)
             InspectorSlider(value: Binding(get: { shown }, set: set), in: bounds, step: step)
             StringField(label: "", value: shown.formatted(.number.grouping(.never).precision(.fractionLength(0...(size ? 1 : 0))))) { raw in
-                if let value = try? Double(raw, format: .number), value.isFinite { set(value) }
+                if let value = InspectorArithmetic.value(raw), value.isFinite { set(value) }
             }.frame(width: 70).modifier(NestedNumberAccessory(owner: item, key: title, range: bounds, apply: apply))
         }
     }

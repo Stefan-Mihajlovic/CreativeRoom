@@ -8,6 +8,7 @@ struct SlideArtwork {
     let owners: [UUID]
     var bounds: CGRect?
     var morphName: String?
+    var native: Layer?
 }
 struct ExportedSlide {
     let size: CGSize
@@ -15,20 +16,29 @@ struct ExportedSlide {
     let cues: [SlideTimeline.Cue]
     let pictures: [SlideArtwork]
 
-    @MainActor init(art: Artboard, slide: Layer, number: Int, images: URL, morphObjects: Bool = false) throws {
+    @MainActor init(art: Artboard, slide: Layer, number: Int, images: URL, morphObjects: Bool = false, editable: Bool = false) throws {
         size = art.rect.size
         transition = slide.slideTransition ?? SlideTransition()
         let timeline = SlideTimeline(art)
         cues = timeline.cues
         let scale = min(2, 2560 / max(art.width, art.height))
         let animated = Set(cues.map(\.layer))
-        if animated.isEmpty && !morphObjects {
+        let scene = art.scene
+        // Ancestor compositing and masks must keep their backdrop when rasterized.
+        let separable = editable && !scene.ordered.contains { item in
+            let layer = item.layer
+            return layer.maskMode != nil || layer.booleanOperation != nil ||
+                (scene.children[item.id]?.isEmpty == false && (layer.opacity < 1 || layer.effects?.isEmpty == false)) ||
+                layer.effects?.contains { $0.kind.usesBackdrop } == true ||
+                layer.fillStack.contains { $0.blend ?? .normal != .normal }
+        }
+        let native = separable ? Set(scene.ordered.filter { PowerPointShape.supports($0) }.map(\.id)) : []
+        if animated.isEmpty && !morphObjects && native.isEmpty {
             let file = "slide\(number).png"
             try BoardRenderer.png(art, scale: scale).write(to: images.appendingPathComponent(file))
             pictures = [SlideArtwork(file: file, owners: [])]
             return
         }
-        let scene = art.scene
         var names: [UUID: String] = [:]
         var siblingCounts: [String: Int] = [:]
         if morphObjects {
@@ -44,10 +54,13 @@ struct ExportedSlide {
         var runs: [(owners: [UUID], layers: Set<UUID>)] = []
         for item in scene.ordered where item.visible {
             let owners = ([item.id] + scene.ancestors(of: item.id)).filter(animated.contains)
-            if !morphObjects, !runs.isEmpty, runs.last?.owners == owners { runs[runs.count-1].layers.insert(item.id) }
+            if !morphObjects, !native.contains(item.id), let previous = runs.last, previous.layers.isDisjoint(with: native), previous.owners == owners { runs[runs.count-1].layers.insert(item.id) }
             else { runs.append((owners, [item.id])) }
         }
         pictures = try runs.enumerated().compactMap { index, run in
+            if run.layers.count == 1, let id = run.layers.first, native.contains(id), let item = scene.byID[id] {
+                return SlideArtwork(file: "", owners: run.owners, bounds: item.visualRect, morphName: names[id], native: item.layer)
+            }
             var part = art
             let ancestors = Set(run.layers.flatMap(scene.ancestors))
             part.transparent = true
