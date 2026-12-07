@@ -1,4 +1,4 @@
-# CreativeRoom
+# <img src="docs/creativeroom-icon.png" width="28" height="28" align="absmiddle" alt=""> CreativeRoom
 
 **A local-first design studio for macOS.** Draw an interface, connect its screens into a prototype, or turn the same artwork into a slide deck. Each document keeps its pages, layers and imported media together on your Mac.
 
