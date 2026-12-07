@@ -1,0 +1,632 @@
+{
+  "correspondence": {
+    "title": "Stay in touch",
+    "width": 1000,
+    "height": 667.0833333333334,
+    "screens": [
+      {
+        "corners": [
+          [
+            401,
+            146
+          ],
+          [
+            608,
+            147
+          ],
+          [
+            606,
+            512
+          ],
+          [
+            401,
+            511
+          ]
+        ],
+        "size": [
+          9,
+          16
+        ],
+        "radius": 0,
+        "softness": 0
+      }
+    ],
+    "author": "Shopify Photos",
+    "license": "Burst",
+    "source": "https://www.shopify.com/stock-photos/photos/mobile-contact-us-form",
+    "download": "https://burst.shopifycdn.com/photos/mobile-contact-us-form.jpg?width=2400&format=pjpg&exif=0&iptc=0",
+    "sha256": "b512cfb9cc5ae8d38e210bf590f641980f00674437e22f6a870a654bc97b0318"
+  },
+  "conversation": {
+    "title": "In conversation",
+    "width": 1000,
+    "height": 666.6666666666666,
+    "screens": [
+      {
+        "corners": [
+          [
+            267,
+            105
+          ],
+          [
+            333,
+            50
+          ],
+          [
+            447,
+            191
+          ],
+          [
+            380,
+            247
+          ]
+        ],
+        "size": [
+          9,
+          16
+        ],
+        "radius": 0,
+        "softness": 0
+      },
+      {
+        "corners": [
+          [
+            305,
+            327
+          ],
+          [
+            488,
+            313
+          ],
+          [
+            514,
+            424
+          ],
+          [
+            330,
+            446
+          ]
+        ],
+        "size": [
+          16,
+          9
+        ],
+        "radius": 0,
+        "softness": 0.3
+      }
+    ],
+    "author": "Shopify Partners",
+    "license": "Burst",
+    "source": "https://www.shopify.com/stock-photos/photos/businessmen-hold-blank-iphone",
+    "download": "https://burst.shopifycdn.com/photos/businessmen-hold-blank-iphone.jpg?width=2400&format=pjpg&exif=0&iptc=0",
+    "sha256": "59e476575642907c9db76816a28a9a4eb78579d6a0f4e97f5ec545e6977b228b"
+  },
+  "rose": {
+    "title": "Rose studio",
+    "width": 1000,
+    "height": 736.25,
+    "screens": [
+      {
+        "corners": [
+          [
+            343,
+            330
+          ],
+          [
+            428,
+            258
+          ],
+          [
+            650,
+            387
+          ],
+          [
+            574,
+            469
+          ]
+        ],
+        "size": [
+          9,
+          19.5
+        ],
+        "radius": 0.09,
+        "softness": 0,
+        "cameraDot": true
+      }
+    ],
+    "author": "Avelino Calvar Martinez",
+    "license": "Burst",
+    "source": "https://www.shopify.com/stock-photos/photos/floating-mobile-phone-on-pink-surface",
+    "download": "https://burst.shopifycdn.com/photos/floating-mobile-phone-on-pink-surface.jpg?width=2400&format=pjpg&exif=0&iptc=0",
+    "sha256": "1a6cb8de360542fe7cd8f58bea429f33c90b183d52ab8ce4b6e793edc34f07be"
+  },
+  "saffron": {
+    "title": "Saffron studio",
+    "width": 1000,
+    "height": 739.1666666666666,
+    "screens": [
+      {
+        "corners": [
+          [
+            576,
+            244
+          ],
+          [
+            663,
+            312
+          ],
+          [
+            437,
+            450
+          ],
+          [
+            361,
+            369
+          ]
+        ],
+        "size": [
+          9,
+          19.5
+        ],
+        "radius": 0.09,
+        "softness": 0,
+        "cameraDot": true
+      }
+    ],
+    "author": "Avelino Calvar Martinez",
+    "license": "Burst",
+    "source": "https://www.shopify.com/stock-photos/photos/yellow-background-with-a-mobile-floating",
+    "download": "https://burst.shopifycdn.com/photos/yellow-background-with-a-mobile-floating.jpg?width=2400&format=pjpg&exif=0&iptc=0",
+    "sha256": "f4faf2ac2ae6692ac094df55e01a9b7cd7c155f5888a5f16bdcac9606e7eb04b"
+  },
+  "walnut": {
+    "title": "Walnut flat lay",
+    "width": 1000,
+    "height": 750.0,
+    "screens": [
+      {
+        "corners": [
+          [
+            442,
+            264
+          ],
+          [
+            557,
+            264
+          ],
+          [
+            557,
+            511
+          ],
+          [
+            442,
+            511
+          ]
+        ],
+        "size": [
+          9,
+          19.5
+        ],
+        "radius": 0.11,
+        "softness": 0,
+        "notch": true
+      }
+    ],
+    "author": "Tyler Lastovich",
+    "license": "Burst",
+    "source": "https://www.shopify.com/stock-photos/photos/black-smartphone-displays-the-word-hello",
+    "download": "https://burst.shopifycdn.com/photos/black-smartphone-displays-the-word-hello.jpg?width=2400&format=pjpg&exif=0&iptc=0",
+    "sha256": "b0527de3a436b947c840e5949a818dc2d9d138ce182529fcb9bc19fc91171ba9"
+  },
+  "workday": {
+    "title": "At the desk",
+    "width": 1000,
+    "height": 666.6666666666666,
+    "screens": [
+      {
+        "corners": [
+          [
+            250,
+            131
+          ],
+          [
+            482,
+            21
+          ],
+          [
+            530,
+            250
+          ],
+          [
+            315,
+            363
+          ]
+        ],
+        "size": [
+          16,
+          10
+        ],
+        "radius": 0,
+        "softness": 0.3
+      }
+    ],
+    "author": "Matthew Henry",
+    "license": "CC0-1.0",
+    "source": "https://www.shopify.com/stock-photos/photos/macbook-air-on-desk",
+    "download": "https://burst.shopifycdn.com/photos/macbook-air-on-desk.jpg?width=2400&format=pjpg&exif=0&iptc=0",
+    "sha256": "ab5c9b88118260d55022c56d06c73a78c01aacca5401eb1d6fd8f57ab8a38534"
+  },
+  "cafe": {
+    "title": "Golden hour caf\u00e9",
+    "width": 1000,
+    "height": 666.6666666666666,
+    "screens": [
+      {
+        "corners": [
+          [
+            179,
+            207
+          ],
+          [
+            574,
+            207
+          ],
+          [
+            574,
+            445
+          ],
+          [
+            179,
+            445
+          ]
+        ],
+        "size": [
+          16,
+          10
+        ],
+        "radius": 0,
+        "softness": 0
+      }
+    ],
+    "author": "Patchanu Noree",
+    "license": "Burst",
+    "source": "https://www.shopify.com/stock-photos/photos/laptop-computer-on-wooden-table",
+    "download": "https://burst.shopifycdn.com/photos/laptop-computer-on-wooden-table.jpg?width=2400&format=pjpg&exif=0&iptc=0",
+    "sha256": "4785294f8b4ec23cfaf5418f852c91b37d1ea0ef1989ac4c628d0f2f2ad40d84"
+  },
+  "espresso": {
+    "title": "Coffee by the window",
+    "width": 1000,
+    "height": 668.3168316831683,
+    "screens": [
+      {
+        "corners": [
+          [
+            587,
+            63
+          ],
+          [
+            806,
+            141
+          ],
+          [
+            635,
+            394
+          ],
+          [
+            459,
+            264
+          ]
+        ],
+        "size": [
+          16,
+          10
+        ],
+        "radius": 0,
+        "softness": 1.0
+      }
+    ],
+    "author": "Karan Thukral",
+    "license": "Burst",
+    "source": "https://www.shopify.com/stock-photos/photos/laptop-coffee",
+    "download": "https://burst.shopifycdn.com/photos/laptop-coffee.jpg?width=2400&format=pjpg&exif=0&iptc=0",
+    "sha256": "766dd31c0db27ee8130966a03bd1d6c6e6c6e74fcc833ac46f28d6cc3108096e"
+  },
+  "midnight": {
+    "title": "Midnight colour",
+    "width": 1000,
+    "height": 1500.0,
+    "screens": [
+      {
+        "corners": [
+          [
+            219,
+            782
+          ],
+          [
+            657,
+            814
+          ],
+          [
+            864,
+            1074
+          ],
+          [
+            418,
+            989
+          ]
+        ],
+        "size": [
+          16,
+          10
+        ],
+        "radius": 0,
+        "softness": 0.6
+      }
+    ],
+    "author": "Matthew Henry",
+    "license": "Burst",
+    "source": "https://www.shopify.com/stock-photos/photos/portrait-of-illuminated-laptop",
+    "download": "https://burst.shopifycdn.com/photos/portrait-of-illuminated-laptop.jpg?width=2400&format=pjpg&exif=0&iptc=0",
+    "sha256": "caf215feadeb2d2d9117f4a3ab636dc8317dfd445919df500adcb7b5400b4b51"
+  },
+  "iphone17Hand": {
+    "title": "Citrus \u00b7 iPhone 17",
+    "width": 1000,
+    "height": 562.5178826895565,
+    "aspect": "16:9",
+    "screens": [
+      {
+        "corners": [
+          [
+            378,
+            40
+          ],
+          [
+            612,
+            40
+          ],
+          [
+            606,
+            524
+          ],
+          [
+            383,
+            526
+          ]
+        ],
+        "size": [
+          9,
+          19.5
+        ],
+        "radius": 0.14,
+        "softness": 0.12,
+        "cutouts": [
+          [
+            0.347,
+            0.02,
+            0.307,
+            0.039,
+            0.0195
+          ]
+        ]
+      }
+    ],
+    "author": "Daniel Romero",
+    "license": "Unsplash License",
+    "source": "https://unsplash.com/photos/hand-holding-a-smartphone-with-a-grid-of-icons-QDPOqgwP9qc",
+    "download": "https://images.unsplash.com/photo-1760597371674-c5a412f2ae01?auto=format&fit=max&w=4000&q=95",
+    "sha256": "f534cca7102abcea463050016948fa58fc1e22d0409679f19401cf78100c68d5"
+  },
+  "iphone17Studio": {
+    "title": "Graphite \u00b7 iPhone 17 Pro",
+    "width": 1000,
+    "height": 1000.0,
+    "aspect": "1:1",
+    "screens": [
+      {
+        "corners": [
+          [
+            355,
+            128
+          ],
+          [
+            613,
+            87
+          ],
+          [
+            613,
+            910
+          ],
+          [
+            355,
+            880
+          ]
+        ],
+        "size": [
+          9,
+          19.5
+        ],
+        "radius": 0.16,
+        "softness": 0.12,
+        "cutouts": [],
+        "whiteScreen": true
+      }
+    ],
+    "author": "Hudai Gayiran",
+    "license": "Unsplash License",
+    "source": "https://unsplash.com/photos/a-modern-smartphone-with-a-blank-white-screen-J5nqcKfrkpk",
+    "download": "https://images.unsplash.com/photo-1775465187747-7d5901a0f6c3?auto=format&fit=max&w=4000&q=95",
+    "sha256": "aaa3f1d16388daa21ebf88476f9fb26c5f5d25fb9eb94bae7663377b94af86d0"
+  },
+  "iphone15Studio": {
+    "title": "Silver study \u00b7 iPhone 15 Pro",
+    "width": 1000,
+    "height": 666.75,
+    "aspect": "3:2",
+    "screens": [
+      {
+        "corners": [
+          [
+            428,
+            121
+          ],
+          [
+            594,
+            104
+          ],
+          [
+            594,
+            561
+          ],
+          [
+            428,
+            585
+          ]
+        ],
+        "size": [
+          9,
+          19.5
+        ],
+        "radius": 0.16,
+        "softness": 0.12,
+        "cutouts": [],
+        "whiteScreen": true
+      }
+    ],
+    "author": "Mockupnest.com",
+    "license": "Unsplash License",
+    "source": "https://unsplash.com/photos/a-mockup-of-a-smartphone-with-a-blank-screen-wMNfU6oIGkk",
+    "download": "https://images.unsplash.com/photo-1695973057042-300f5fabd862?auto=format&fit=max&w=4000&q=95",
+    "sha256": "a035a18baa4d921874a97a1f713ec00ff53fb8abcfa522e7609e256d62bfdb47"
+  },
+  "iphone15Pair": {
+    "title": "Titanium pair \u00b7 iPhone 15 Pro",
+    "width": 1000,
+    "height": 666.75,
+    "aspect": "3:2",
+    "screens": [
+      {
+        "corners": [
+          [
+            500,
+            107
+          ],
+          [
+            660,
+            106
+          ],
+          [
+            660,
+            560
+          ],
+          [
+            500,
+            570
+          ]
+        ],
+        "size": [
+          9,
+          19.5
+        ],
+        "radius": 0.16,
+        "softness": 0.12,
+        "cutouts": [],
+        "whiteScreen": true
+      }
+    ],
+    "author": "Mockupnest.com",
+    "license": "Unsplash License",
+    "source": "https://unsplash.com/photos/an-iphone-with-a-white-back-and-a-black-back-FsHmmMgVfxU",
+    "download": "https://images.unsplash.com/photo-1695973056905-73ac6275b2f7?auto=format&fit=max&w=4000&q=95",
+    "sha256": "80391a9ad4ed2a26c3bb85a842a811b6f37104f84b88e6262a168c51da07e2dc"
+  },
+  "iphone17Desk": {
+    "title": "Quiet desk \u00b7 iPhone 17 Pro Max",
+    "width": 1000,
+    "height": 1333.4234721471066,
+    "aspect": "3:4",
+    "screens": [
+      {
+        "corners": [
+          [
+            140,
+            430
+          ],
+          [
+            425,
+            332
+          ],
+          [
+            688,
+            920
+          ],
+          [
+            372,
+            1027
+          ]
+        ],
+        "size": [
+          9,
+          19.5
+        ],
+        "radius": 0.17,
+        "softness": 0.12,
+        "cutouts": []
+      }
+    ],
+    "author": "Adrian Regeci",
+    "license": "Unsplash License",
+    "source": "https://unsplash.com/photos/smartphone-with-teal-striped-screen-and-white-wireless-earbuds-Mb3nHdUHv2o",
+    "download": "https://images.unsplash.com/photo-1780910460759-7e5449798fa1?auto=format&fit=max&w=4000&q=95",
+    "sha256": "27385c8956449b4626dbbcca8abb51bb202d7a6fba359135835bf1081baed421"
+  },
+  "galaxy26Hand": {
+    "title": "Launch day \u00b7 Galaxy S26 Ultra",
+    "width": 1000,
+    "height": 859.25,
+    "aspect": "1:1",
+    "screens": [
+      {
+        "corners": [
+          [
+            353,
+            139
+          ],
+          [
+            613,
+            145
+          ],
+          [
+            628,
+            714
+          ],
+          [
+            347,
+            724
+          ]
+        ],
+        "size": [
+          9,
+          19.5
+        ],
+        "radius": 0.065,
+        "softness": 0.12,
+        "cutouts": [
+          [
+            0.474,
+            0.014,
+            0.052,
+            0.024,
+            0.012
+          ]
+        ]
+      }
+    ],
+    "author": "Gavin Phillips",
+    "license": "Unsplash License",
+    "source": "https://unsplash.com/photos/hand-holding-a-smartphone-displaying-a-colorful-user-interface-7-OfZyW1nH8",
+    "download": "https://images.unsplash.com/photo-1778010955372-fbf7a4a0207b?auto=format&fit=max&w=4000&q=95",
+    "sha256": "23995ddde4c2005cc857cfaa2101f35510b2d1c372dc1ab46e35e7280c6bcc66"
+  }
+}

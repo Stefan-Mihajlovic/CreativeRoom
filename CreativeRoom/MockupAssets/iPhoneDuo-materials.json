@@ -1,0 +1,142 @@
+{
+  "apple_material_sides_darker": {
+    "color": [
+      0.7479309439659119,
+      0.7479309439659119,
+      0.7479309439659119,
+      1
+    ],
+    "metal": 0.9727272987365723,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "apple_material": {
+    "color": [
+      0.8631604909896851,
+      0.8584998250007629,
+      0.8331232666969299,
+      1
+    ],
+    "metal": 0.468181848526001,
+    "rough": 0.7863634824752808,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "glass": {
+    "color": [
+      0.800000011920929,
+      0.800000011920929,
+      0.800000011920929,
+      0.009090926498174667
+    ],
+    "metal": 1,
+    "rough": 0,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "screen": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0.30000001192092896,
+      0.30000001192092896,
+      0.30000001192092896
+    ],
+    "base": {
+      "file": "iPhoneDuo-texture-0.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "emissive": {
+      "file": "iPhoneDuo-texture-0.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "apple_material_sides": {
+    "color": [
+      0.6690361499786377,
+      0.6690361499786377,
+      0.6690361499786377,
+      1
+    ],
+    "metal": 0.9727272987365723,
+    "rough": 0.2181818187236786,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "less_black": {
+    "color": [
+      0,
+      0,
+      0,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.9,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "apple_material_sides_lighter": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 0.9727272987365723,
+    "rough": 0.2181818187236786,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "black": {
+    "color": [
+      0.0054229325614869595,
+      0.0054229325614869595,
+      0.0054229325614869595,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.9,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  }
+}

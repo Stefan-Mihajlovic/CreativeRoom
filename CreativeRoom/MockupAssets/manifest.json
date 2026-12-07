@@ -1,0 +1,112 @@
+[
+  {
+    "asset": "iPhone15Pro.usdz",
+    "author": "Sketcher",
+    "license": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/iphone-15-pro-9e045e469d514fea9dda2ccd161f5fa3",
+    "download": "https://raw.githubusercontent.com/quentin-pla/phone-mockup-studio/9908f2c321787779b6e028cba1ab67cd29a6a6dd/source/apple_iphone_15_pro_max_black(2).glb",
+    "sourceSHA256": "b4e1a4e6d5f61d1e906d6c77a63dd2d5c703c2769afc461b917be7b0f525d31d",
+    "assetSHA256": "81db2e82a5baca81d05b5bcac3e779dce4725a6d06261b8ffcef09d38dc9d1be",
+    "packaging": "Unchanged USD geometry; embedded texture payloads replaced by placeholders. Full-resolution lossless material textures are supplied by sidecars."
+  },
+  {
+    "asset": "iPhone17Pro.usdz",
+    "author": "Ranguel",
+    "license": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/iphone-17-pro-4541aa8a28324b33a2baaf81d263aaec",
+    "download": "https://raw.githubusercontent.com/quentin-pla/phone-mockup-studio/9908f2c321787779b6e028cba1ab67cd29a6a6dd/source/iphone_17_pro.glb",
+    "sourceSHA256": "46f28404981cbd53b891aad212f2736db582de2ba98296f2dc4109e06c4645c2",
+    "assetSHA256": "25e09439ed82df04da402f98d58ec3514cd07206b98f27c7c59ae128fe31a02a",
+    "packaging": "Unchanged USD geometry; embedded texture payloads replaced by placeholders. Full-resolution lossless material textures are supplied by sidecars."
+  },
+  {
+    "asset": "iPhone17ProMax.usdz",
+    "author": "MajdyModels",
+    "license": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/iphone-17-pro-max-87fc1df741384124a8ce0226d2b2058d",
+    "download": "https://raw.githubusercontent.com/quentin-pla/phone-mockup-studio/9908f2c321787779b6e028cba1ab67cd29a6a6dd/source/iphone_17_pro_max.glb",
+    "sourceSHA256": "96bb908fb01a128824e04ced53af674efea9b06c8f3f708395f51dd4929bb11a",
+    "assetSHA256": "0ee71cd93aeb82d09b76b1faafdc233803dcaf33701d45156ab727acaf976a23",
+    "packaging": "Unchanged USD geometry; embedded texture payloads replaced by placeholders. Full-resolution lossless material textures are supplied by sidecars."
+  },
+  {
+    "asset": "iPadMini6.usdz",
+    "author": "DatSketch",
+    "license": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/ipad-mini-6-2021-f363c2b1c74a462588db184bd4fb024e",
+    "download": "https://github.com/sceneview/sceneview/releases/download/assets-v1/a462088b7bd84b7752802c109beee04110047c3b1a4f355624c863f790e93d5e",
+    "sourceSHA256": "a462088b7bd84b7752802c109beee04110047c3b1a4f355624c863f790e93d5e",
+    "assetSHA256": "37f210f51c2a8c91d39f1be526dc45a809c7e1ddde1478f1267c0dcd40ccb9ed",
+    "packaging": "Unchanged USD geometry; embedded texture payloads replaced by placeholders. Full-resolution lossless material textures are supplied by sidecars."
+  },
+  {
+    "asset": "MacBookPro16.usdz",
+    "author": "jackbaeten",
+    "license": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/macbook-pro-m3-16-inch-2024-8e34fc2b303144f78490007d91ff57c4",
+    "download": "https://raw.githubusercontent.com/dionisiusyose/macbook-web-landing/1d05fd605ef409de36146fdfd6a06d77cc983065/public/models/macbook-16.glb",
+    "sourceSHA256": "6f4b01027858cbc5fd7a8320bbf48b66d553c67b39feabe19007eb91eafe96a1",
+    "assetSHA256": "2d2ebaeeabafb6f0c42820fa4b5e05a3c4095ca3d66cb6b774ee52e84c554d25",
+    "packaging": "Unchanged USD geometry; embedded texture payloads replaced by placeholders. Full-resolution lossless material textures are supplied by sidecars."
+  },
+  {
+    "asset": "MacBookPro13.usdz",
+    "author": "timblewee",
+    "license": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/macbook-pro-13-inch-2020-efab224280fd4c3993c808107f7c0b38",
+    "download": "https://github.com/sceneview/sceneview/releases/download/assets-v1/a7a8e9aa65bf7844f399c02772f72c4bd44e8dd02da846042c73c6d227ee2fb5",
+    "sourceSHA256": "a7a8e9aa65bf7844f399c02772f72c4bd44e8dd02da846042c73c6d227ee2fb5",
+    "assetSHA256": "4b4723ee05e2a25b897d19813197f6d6f469d3f2216817fa9b4c79417b6b726d",
+    "packaging": "Unchanged USD geometry; embedded texture payloads replaced by placeholders. Full-resolution lossless material textures are supplied by sidecars."
+  },
+  {
+    "asset": "MacBookNeo.usdz",
+    "author": "Ranguel",
+    "license": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/macbook-neo-f3dd26684f114b1baffd1b0800876627",
+    "download": "Sketchfab authenticated download, 2026-11-15",
+    "sourceSHA256": "462a6eba7c5d3bb1f831f70afc6a6b7049d25b145fae02ea6b62903b74161a33",
+    "assetSHA256": "713d4376493d9008fcd4228944d74206003fa7e4a69b789083a523556928edc9",
+    "packaging": "Unchanged USD geometry; embedded texture payloads replaced by placeholders. Full-resolution lossless material textures are supplied by sidecars."
+  },
+  {
+    "asset": "GalaxyS26Ultra.usdz",
+    "author": "Sagar Modi",
+    "license": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/samsung-s26-ultra-7ff228963ea446f39f46a5541f71e352",
+    "download": "Sketchfab authenticated download, 2026-11-15",
+    "sourceSHA256": "4051aab00296921c72ad11bf6c8591ce92f70d24b5f73689e8049aa748ea10de",
+    "assetSHA256": "eed4adc17291dec82721396399bdc70b25354dfb98fcf10f5dceb86673ac09de",
+    "packaging": "Unchanged USD geometry; embedded texture payloads replaced by placeholders. Full-resolution lossless material textures are supplied by sidecars."
+  },
+  {
+    "asset": "iPhoneDuo.usdz",
+    "author": "PikkmeStudios",
+    "license": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/iphone-duo-3d-model-by-pikkme-studio-d2ca6bff92c141d1b1c5759b19d533e0",
+    "download": "Sketchfab authenticated download, 2026-11-15",
+    "sourceSHA256": "502f7d88cdc5a59a78ec98a4c18bfefe8c21c250a8e86e326e9e4d59c437e2a8",
+    "assetSHA256": "9e529814095a7aaaf4069a61ae136bea807b84a2fbba39337cc7df76da464c77",
+    "packaging": "Unchanged USD geometry; embedded texture payloads replaced by placeholders. Full-resolution lossless material textures are supplied by sidecars."
+  },
+  {
+    "asset": "iMac2021.usdz",
+    "author": "DatSketch",
+    "license": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/imac-2021-304cb06ffb554883a7a642b2b56754c1",
+    "download": "Sketchfab authenticated download, 2026-11-15",
+    "sourceSHA256": "1e690fcd44c8696da658cc6301f1b4b4af9cb1a07bee4e2c110e51ea86fc1e73",
+    "assetSHA256": "9af5d5755db2c9a1737cad418952ce807acc01404b3521a42bbcbf55a17d8a54",
+    "packaging": "Unchanged USD geometry; embedded texture payloads replaced by placeholders. Full-resolution lossless material textures are supplied by sidecars."
+  },
+  {
+    "asset": "ProDisplayXDR.usdz",
+    "author": "CG Asura",
+    "license": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/apple-pro-display-xdr-d1df9f232006487c90be4adbf9e61bf4",
+    "download": "Sketchfab authenticated download, 2026-11-15",
+    "sourceSHA256": "23043245c6d9a52f8512f1c28c6aadb972b46a154920577800cf540af1ff882a",
+    "assetSHA256": "cf815adac9166874ead0da1e70057934f9d69a3f08fb9e818107b90bf578a88a",
+    "packaging": "Unchanged USD geometry; embedded texture payloads replaced by placeholders. Full-resolution lossless material textures are supplied by sidecars."
+  }
+]

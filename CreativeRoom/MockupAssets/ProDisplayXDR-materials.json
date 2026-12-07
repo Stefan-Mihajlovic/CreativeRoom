@@ -1,0 +1,120 @@
+{
+  "Cable": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "ProDisplayXDR-texture-0.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "metalRough": {
+      "file": "ProDisplayXDR-texture-1.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "normal": {
+      "file": "ProDisplayXDR-texture-2.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "Control": {
+    "color": [
+      0.8,
+      0.8,
+      0.8,
+      0.0
+    ],
+    "metal": 0.0,
+    "rough": 0.5,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Display": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "ProDisplayXDR-texture-3.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "metalRough": {
+      "file": "ProDisplayXDR-texture-4.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "normal": {
+      "file": "ProDisplayXDR-texture-5.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "Stand": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "ProDisplayXDR-texture-6.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "metalRough": {
+      "file": "ProDisplayXDR-texture-7.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "normal": {
+      "file": "ProDisplayXDR-texture-8.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  }
+}

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
+<key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+<key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
+<key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
+<key>LSMinimumSystemVersion</key><string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+<key>SUFeedURL</key><string>https://github.com/Stefan-Mihajlovic/CreativeRoom/releases/latest/download/appcast.xml</string>
+<key>SUPublicEDKey</key><string>hTUxPlrbetXpolxk3Ew+EaPXDFK70PIt7RBNCEO6qVk=</string>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+<key>LSMultipleInstancesProhibited</key><true/>
+<key>NSHighResolutionCapable</key><true/>
+<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>studio.creativeroom.invite</string><key>CFBundleURLSchemes</key><array><string>creativeroom</string></array></dict></array>
+<key>CFBundleDocumentTypes</key><array><dict>
+<key>CFBundleTypeName</key><string>CreativeRoom Design</string>
+<key>NSDocumentClass</key><string>RoomDocument</string>
+<key>CFBundleTypeRole</key><string>Editor</string>
+<key>LSHandlerRank</key><string>Owner</string>
+<key>LSItemContentTypes</key><array><string>studio.creativeroom.document</string></array>
+</dict><dict>
+<key>CFBundleTypeName</key><string>CreativeRoom Slides</string>
+<key>NSDocumentClass</key><string>RoomDocument</string>
+<key>CFBundleTypeRole</key><string>Editor</string>
+<key>LSHandlerRank</key><string>Owner</string>
+<key>LSItemContentTypes</key><array><string>studio.creativeroom.slides</string></array>
+</dict><dict>
+<key>CFBundleTypeName</key><string>CreativeRoom Vector</string>
+<key>NSDocumentClass</key><string>RoomDocument</string>
+<key>CFBundleTypeRole</key><string>Editor</string>
+<key>LSHandlerRank</key><string>Owner</string>
+<key>LSItemContentTypes</key><array><string>studio.creativeroom.vector</string></array>
+</dict></array>
+<key>UTExportedTypeDeclarations</key><array><dict>
+<key>UTTypeIdentifier</key><string>studio.creativeroom.open-tab</string>
+<key>UTTypeDescription</key><string>CreativeRoom Open Tab</string>
+<key>UTTypeConformsTo</key><array><string>public.data</string></array>
+</dict><dict>
+<key>UTTypeIdentifier</key><string>studio.creativeroom.document</string>
+<key>UTTypeDescription</key><string>CreativeRoom Design</string>
+<key>UTTypeConformsTo</key><array><string>public.json</string></array>
+<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>creativeroom</string></array></dict>
+</dict><dict>
+<key>UTTypeIdentifier</key><string>studio.creativeroom.slides</string>
+<key>UTTypeDescription</key><string>CreativeRoom Slides</string>
+<key>UTTypeConformsTo</key><array><string>public.json</string></array>
+<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>crslide</string></array></dict>
+</dict><dict>
+<key>UTTypeIdentifier</key><string>studio.creativeroom.vector</string>
+<key>UTTypeDescription</key><string>CreativeRoom Vector</string>
+<key>UTTypeConformsTo</key><array><string>public.json</string></array>
+<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>crvector</string></array></dict>
+</dict></array>
+</dict></plist>

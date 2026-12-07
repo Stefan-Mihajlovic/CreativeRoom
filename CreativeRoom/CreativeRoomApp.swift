@@ -1,0 +1,190 @@
+import Sparkle
+import SwiftUI
+
+@main
+struct CreativeRoomApp: App {
+    private let updates = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+
+    init() { NSWindow.allowsAutomaticWindowTabbing = false; FontLibrary.restore() }
+
+    var body: some Scene {
+        Window("CreativeRoom",id:"projects") {
+            ProjectsTab().modifier(StudioAppearance()).onOpenURL { url in
+                Task { @MainActor in
+                    if url.scheme?.lowercased() == "creativeroom" { JoinRequest.shared.show(url.absoluteString); return }
+                    do { try await DocumentTabs.shared.open(url) }
+                    catch { NSApp.presentError(error) }
+                }
+            }
+        }.windowStyle(.hiddenTitleBar)
+         .defaultSize(width:1220,height:780)
+         .defaultLaunchBehavior(.presented)
+         .commands {
+             RoomCommands()
+             CommandGroup(after: .appInfo) {
+                 CheckForUpdatesButton(controller: updates)
+             }
+         }
+    }
+}
+
+private struct CheckForUpdatesButton: View {
+    let controller: SPUStandardUpdaterController
+    @State private var canCheck = false
+
+    var body: some View {
+        Button("Check for Updates…") { controller.checkForUpdates(nil) }
+            .disabled(!canCheck)
+            .onReceive(controller.updater.publisher(for: \.canCheckForUpdates)) { canCheck = $0 }
+    }
+}
+
+struct EditorActions {
+    var quickCommands: () -> Void
+    var run: (CanvasCommand) -> Void
+    var importImage: () -> Void
+    var exportPNG: () -> Void
+    var fitSelection: () -> Void
+    var align: (AlignmentAction) -> Void
+    var distribute: (Bool) -> Void
+    var textAlign: (TextAlignmentChoice) -> Void
+    var hasSelection: Bool
+    var single: Bool
+    var frame: Bool
+    var text: Bool
+    var canAlign: Bool
+    var exportDeck: ((SlideFormat) -> Void)? = nil
+    var availability:[Bool] { [hasSelection,single,frame,text,canAlign,canDistribute,exportDeck != nil] }
+    var canDistribute: Bool
+}
+struct RoomCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
+    @ObservedObject private var tabs = DocumentTabs.shared
+    private var actions:EditorActions? { tabs.currentActions }
+    static func historyManager(redo: Bool, responder: NSResponder?, document: UndoManager?) -> UndoManager? {
+        guard let text = responder as? NSTextView, text.isEditable, let typing = text.undoManager else { return document }
+        if text is DesignChatTextView, !(redo ? typing.canRedo : typing.canUndo) { return document }
+        return typing
+    }
+    private func historyManager(redo: Bool) -> UndoManager? {
+        Self.historyManager(redo: redo, responder: NSApp.keyWindow?.firstResponder, document: tabs.current?.document.undoManager)
+    }
+    var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { openWindow(id: "projects"); tabs.showSettings() }.keyboardShortcut(",")
+        }
+        CommandGroup(replacing: .newItem) {
+            Button("New Design") { tabs.new() }.keyboardShortcut("n")
+            Button("New Slide Deck") { tabs.new(DesignWorkspace.slides.newDocument()) }
+            Button("New Vector Artwork") { tabs.new(DesignWorkspace.vector.newDocument()) }
+            Button("Open…") {
+                let panel = NSOpenPanel(); panel.allowedContentTypes = Design.readableContentTypes
+                if panel.runModal() == .OK, let url = panel.url {
+                    Task { @MainActor in
+                        do { try await tabs.open(url) } catch { NSApp.presentError(error) }
+                    }
+                }
+            }.keyboardShortcut("o")
+            Divider()
+            Button("Join Live Document…") { JoinRequest.shared.show() }
+            Button("New Design Tab") { tabs.new() }.keyboardShortcut("t")
+            Button("Next Design Tab") { DocumentTabs.shared.cycle(1) }.keyboardShortcut(.tab, modifiers: .control).disabled(actions == nil)
+            Button("Previous Design Tab") { DocumentTabs.shared.cycle(-1) }.keyboardShortcut(.tab, modifiers: [.control,.shift]).disabled(actions == nil)
+            Button("Projects") { if DocumentTabs.shared.items.isEmpty { openWindow(id:"projects") } else { DocumentTabs.shared.showHome() } }.keyboardShortcut("1",modifiers:[.command,.option])
+            Button("New from Phase Study") {
+                do {
+                    guard let url = Bundle.main.url(forResource: "Phase Study", withExtension: "creativeroom") else { throw CocoaError(.fileNoSuchFile) }
+                    let sample = try Design.decode(Data(contentsOf: url))
+                    tabs.new(sample)
+                } catch { NSApp.presentError(error) }
+            }
+        }
+        CommandGroup(replacing:.saveItem) {
+            Button("Save") {
+                _ = tabs.workspaceWindow?.makeFirstResponder(nil)
+                tabs.current?.document.save(nil)
+            }.keyboardShortcut("s").disabled(tabs.current == nil)
+            Button("Save As…") {
+                _ = tabs.workspaceWindow?.makeFirstResponder(nil)
+                tabs.current?.document.saveAs(nil)
+            }.keyboardShortcut("s",modifiers:[.command,.shift]).disabled(tabs.current == nil)
+            Button("Close Design Tab") { if let id = tabs.active { tabs.close(id) } }
+                .keyboardShortcut("w").disabled(tabs.current == nil)
+        }
+        CommandGroup(replacing:.undoRedo) {
+            Button("Undo") { historyManager(redo: false)?.undo() }.keyboardShortcut("z")
+                .disabled(historyManager(redo: false) == nil)
+            Button("Redo") { historyManager(redo: true)?.redo() }.keyboardShortcut("z",modifiers:[.command,.shift])
+                .disabled(historyManager(redo: true) == nil)
+        }
+        CommandGroup(after: .pasteboard) {
+            Button("Paste to replace") { actions?.run(.replace) }.keyboardShortcut("r", modifiers: [.command, .shift])
+                .disabled(actions?.hasSelection != true)
+        }
+        CommandGroup(after: .importExport) {
+            if let exportDeck = actions?.exportDeck {
+                Menu("Export Slide Deck") {
+                    ForEach(SlideFormat.allCases, id: \.self) { format in
+                        Button(format.title) { exportDeck(format) }
+                    }
+                }
+            }
+            Button("Import Images or Videos…") { actions?.importImage() }.keyboardShortcut("i", modifiers: [.command, .shift]).disabled(actions == nil)
+            Button("Export as PNG…") { actions?.exportPNG() }.keyboardShortcut("e", modifiers: [.command, .shift]).disabled(actions == nil)
+        }
+        CommandGroup(after: .sidebar) {
+            Button("Show / Hide Rulers") { actions?.run(.rulers) }.keyboardShortcut("r",modifiers:.shift).disabled(actions == nil)
+            Button("Quick Commands…") { actions?.quickCommands() }.keyboardShortcut("k").disabled(actions == nil)
+            Button("Show / Hide Panels") { actions?.run(.panels) }.keyboardShortcut("\\").disabled(actions == nil)
+            Button("Zoom to Fit") { actions?.run(.fit) }.disabled(actions == nil)
+            Button("Zoom to Selection") { actions?.fitSelection() }.disabled(actions?.hasSelection != true)
+        }
+        CommandMenu("Object") {
+            Button("Use as Mask") { actions?.run(.mask) }.keyboardShortcut("m",modifiers:[.command,.control]).disabled(actions?.canAlign != true)
+            Button("Select Inverse") { actions?.run(.inverse) }.keyboardShortcut("a", modifiers: [.command,.shift]).disabled(actions == nil)
+            Menu("Select All Same") {
+                ForEach([CanvasCommand.sameType,.sameFill,.sameStroke,.sameEffects,.sameText,.sameFont,.sameInstance], id: \.self) { action in
+                    Button(action.rawValue) { actions?.run(action) }
+                }
+            }.disabled(actions?.hasSelection != true)
+            Button("Tidy Up") { actions?.run(.tidy) }.disabled(actions?.canAlign != true)
+            Button("Select Matching Layers") { actions?.run(.matching) }.keyboardShortcut("a", modifiers: [.option, .command]).disabled(actions?.hasSelection != true)
+            Button("Rename Layer") { actions?.run(.rename) }.keyboardShortcut("r").disabled(actions?.single != true)
+            Button("Duplicate") { actions?.run(.duplicate) }.keyboardShortcut("d").disabled(actions?.hasSelection != true)
+            Button("Delete Layers") { actions?.run(.remove) }.disabled(actions?.hasSelection != true)
+            Divider()
+            Button("Group Selection") { actions?.run(.group) }.keyboardShortcut("g").disabled(actions?.hasSelection != true)
+            Button("Ungroup / Remove Frame") { actions?.run(.ungroup) }.keyboardShortcut("g", modifiers: [.command,.shift]).disabled(actions?.frame != true)
+            Button("Frame Selection") { actions?.run(.frame) }.keyboardShortcut("g", modifiers: [.command,.option]).disabled(actions?.hasSelection != true)
+            Button("Add Auto Layout") { actions?.run(.layout) }.disabled(actions?.hasSelection != true)
+            Button("Create Component") { actions?.run(.component) }.keyboardShortcut("k", modifiers: [.command,.option]).disabled(actions?.hasSelection != true)
+        }
+        CommandMenu("Text") {
+            Button("Bold") { NSApp.sendAction(Selector(("toggleBoldface:")),to:nil,from:nil) }.keyboardShortcut("b")
+            Button("Italic") { NSApp.sendAction(Selector(("toggleItalics:")),to:nil,from:nil) }.keyboardShortcut("i")
+            Button("Underline") { NSApp.sendAction(#selector(NSTextView.underline(_:)),to:nil,from:nil) }.keyboardShortcut("u")
+            Button("Fonts…") { NSFontManager.shared.orderFrontFontPanel(nil) }.keyboardShortcut("t",modifiers:[.command,.option])
+            Divider()
+            Button("Edit Text") { actions?.run(.editText) }.disabled(actions?.single != true || actions?.text != true)
+            Divider()
+            ForEach(TextAlignmentChoice.allCases, id: \.self) { item in
+                Button(item == .justified ? "Justify" : "Align " + item.rawValue.capitalized) {
+                    actions?.textAlign(item)
+                }.disabled(actions?.text != true)
+            }
+        }
+        CommandMenu("Arrange") {
+            Button("Bring Forward") { actions?.run(.forward) }.keyboardShortcut("]").disabled(actions?.hasSelection != true)
+            Button("Send Backward") { actions?.run(.backward) }.keyboardShortcut("[").disabled(actions?.hasSelection != true)
+            Button("Bring to Front") { actions?.run(.front) }.keyboardShortcut("]", modifiers: [.command,.option]).disabled(actions?.hasSelection != true)
+            Button("Send to Back") { actions?.run(.back) }.keyboardShortcut("[", modifiers: [.command,.option]).disabled(actions?.hasSelection != true)
+            Divider()
+            ForEach(AlignmentAction.allCases, id: \.self) { action in
+                Button(action.rawValue) { actions?.align(action) }.disabled(actions?.canAlign != true)
+            }
+            Divider()
+            Button("Distribute Horizontal Spacing") { actions?.distribute(true) }.disabled(actions?.canDistribute != true)
+            Button("Distribute Vertical Spacing") { actions?.distribute(false) }.disabled(actions?.canDistribute != true)
+        }
+    }
+}

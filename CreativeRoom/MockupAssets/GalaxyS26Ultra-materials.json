@@ -1,0 +1,769 @@
+{
+  "Material_166": {
+    "color": [
+      0.03093069978058338,
+      0.03561435639858246,
+      0.03999999910593033,
+      1
+    ],
+    "metal": 0.15454499423503876,
+    "rough": 0.6000000238418579,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Material_195": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "GalaxyS26Ultra-texture-0.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "metalRough": {
+      "file": "GalaxyS26Ultra-texture-1.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": {
+        "offset": [
+          0,
+          -9
+        ],
+        "scale": [
+          10,
+          10
+        ]
+      }
+    }
+  },
+  "Material_194": {
+    "color": [
+      0.800000011920929,
+      0.800000011920929,
+      0.800000011920929,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.5,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Material_193": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "metalRough": {
+      "file": "GalaxyS26Ultra-texture-1.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": {
+        "offset": [
+          0,
+          -9
+        ],
+        "scale": [
+          10,
+          10
+        ]
+      }
+    }
+  },
+  "Material_190": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.5,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Material_192": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 0.5,
+    "rough": 0.4000000059604645,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "GalaxyS26Ultra-texture-3.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "Material_191": {
+    "color": [
+      0,
+      0,
+      0,
+      1
+    ],
+    "metal": 0,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Material_186": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "GalaxyS26Ultra-texture-0.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "metalRough": {
+      "file": "GalaxyS26Ultra-texture-1.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": {
+        "offset": [
+          0,
+          -9
+        ],
+        "scale": [
+          10,
+          10
+        ]
+      }
+    }
+  },
+  "Material_189": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "GalaxyS26Ultra-texture-0.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "metalRough": {
+      "file": "GalaxyS26Ultra-texture-1.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": {
+        "offset": [
+          0,
+          -9
+        ],
+        "scale": [
+          10,
+          10
+        ]
+      }
+    }
+  },
+  "Material_182": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "GalaxyS26Ultra-texture-0.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "metalRough": {
+      "file": "GalaxyS26Ultra-texture-1.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": {
+        "offset": [
+          0,
+          -9
+        ],
+        "scale": [
+          10,
+          10
+        ]
+      }
+    }
+  },
+  "Material_185": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "GalaxyS26Ultra-texture-0.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "metalRough": {
+      "file": "GalaxyS26Ultra-texture-1.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": {
+        "offset": [
+          0,
+          -9
+        ],
+        "scale": [
+          10,
+          10
+        ]
+      }
+    }
+  },
+  "Material_188": {
+    "color": [
+      0,
+      0,
+      0,
+      1
+    ],
+    "metal": 0.8999999761581421,
+    "rough": 0.800000011920929,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Material_187": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "GalaxyS26Ultra-texture-12.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "metalRough": {
+      "file": "GalaxyS26Ultra-texture-13.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "Material_184": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "GalaxyS26Ultra-texture-12.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "metalRough": {
+      "file": "GalaxyS26Ultra-texture-13.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "Material_181": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "GalaxyS26Ultra-texture-16.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "metalRough": {
+      "file": "GalaxyS26Ultra-texture-17.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "Material_180": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 0.20000000298023224,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "GalaxyS26Ultra-texture-18.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "Material_175": {
+    "color": [
+      0.6819276809692383,
+      0.8549911975860596,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "metalRough": {
+      "file": "GalaxyS26Ultra-texture-1.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": {
+        "offset": [
+          0,
+          -9
+        ],
+        "scale": [
+          10,
+          10
+        ]
+      }
+    }
+  },
+  "Material_171": {
+    "color": [
+      0.800000011920929,
+      0.800000011920929,
+      0.800000011920929,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.5,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Material_179": {
+    "color": [
+      0.20000000298023224,
+      0.20000000298023224,
+      0.20000000298023224,
+      0.20000000298023224
+    ],
+    "metal": 1,
+    "rough": 0.20000000298023224,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Material_170": {
+    "color": [
+      0.20000000298023224,
+      0.20000000298023224,
+      0.20000000298023224,
+      0.20000000298023224
+    ],
+    "metal": 1,
+    "rough": 0.20000000298023224,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Material_167": {
+    "color": [
+      0.6819276809692383,
+      0.8549911975860596,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "metalRough": {
+      "file": "GalaxyS26Ultra-texture-20.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": {
+        "offset": [
+          0,
+          -9
+        ],
+        "scale": [
+          10,
+          10
+        ]
+      }
+    }
+  },
+  "Material_172": {
+    "color": [
+      0.600816011428833,
+      0.49749699234962463,
+      0.11738999933004379,
+      1
+    ],
+    "metal": 1,
+    "rough": 0.6000000238418579,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Material_183": {
+    "color": [
+      0.07351449131965637,
+      0.07351449131965637,
+      0.07351449131965637,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0.03621158376336098,
+      0.036211416125297546,
+      0.036211512982845306
+    ],
+    "metalRough": {
+      "file": "GalaxyS26Ultra-texture-1.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": {
+        "offset": [
+          0,
+          -4
+        ],
+        "scale": [
+          5,
+          5
+        ]
+      }
+    }
+  },
+  "Material_178": {
+    "color": [
+      0.01312914676964283,
+      0.02699798345565796,
+      0.0824974849820137,
+      1
+    ],
+    "metal": 0.8999999761581421,
+    "rough": 0.25,
+    "alpha": "OPAQUE",
+    "emission": [
+      0.004299259278923273,
+      0.007711314596235752,
+      0.019097113981842995
+    ]
+  },
+  "Material_177": {
+    "color": [
+      0.07351449131965637,
+      0.07351449131965637,
+      0.07351449131965637,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0.03621158376336098,
+      0.036211416125297546,
+      0.036211512982845306
+    ],
+    "metalRough": {
+      "file": "GalaxyS26Ultra-texture-1.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": {
+        "offset": [
+          0,
+          -2
+        ],
+        "scale": [
+          3,
+          3
+        ]
+      }
+    }
+  },
+  "Material_169": {
+    "color": [
+      0.6795425415039062,
+      0.8549929261207581,
+      1,
+      1
+    ],
+    "metal": 0.8999999761581421,
+    "rough": 0.25,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Material_174": {
+    "color": [
+      0,
+      0,
+      0,
+      0.20000000298023224
+    ],
+    "metal": 0.20000000298023224,
+    "rough": 0.10000000149011612,
+    "alpha": "BLEND",
+    "emission": [
+      0.2514427900314331,
+      0.2986007332801819,
+      0.42343670129776
+    ]
+  },
+  "CRScreen": {
+    "color": [
+      0,
+      0,
+      0,
+      1
+    ],
+    "metal": 1,
+    "rough": 0,
+    "alpha": "OPAQUE",
+    "emission": [
+      1,
+      1,
+      1
+    ],
+    "emissive": {
+      "file": "GalaxyS26Ultra-texture-23.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "Material_176": {
+    "color": [
+      0,
+      0,
+      0,
+      1
+    ],
+    "metal": 0.6000000238418579,
+    "rough": 0.10000000149011612,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Material_165": {
+    "color": [
+      0.07351449131965637,
+      0.07351449131965637,
+      0.07351449131965637,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0.03621158376336098,
+      0.036211416125297546,
+      0.036211512982845306
+    ],
+    "metalRough": {
+      "file": "GalaxyS26Ultra-texture-1.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": {
+        "offset": [
+          0,
+          -4
+        ],
+        "scale": [
+          5,
+          5
+        ]
+      }
+    }
+  },
+  "Material_168": {
+    "color": [
+      0,
+      0,
+      0,
+      1
+    ],
+    "metal": 1,
+    "rough": 0.20000000298023224,
+    "alpha": "OPAQUE",
+    "emission": [
+      1,
+      1,
+      1
+    ],
+    "emissive": {
+      "file": "GalaxyS26Ultra-texture-25.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "Material_164": {
+    "color": [
+      0.5149176120758057,
+      0.6444798707962036,
+      0.7454043030738831,
+      1
+    ],
+    "metal": 0.8999999761581421,
+    "rough": 0.25,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  }
+}

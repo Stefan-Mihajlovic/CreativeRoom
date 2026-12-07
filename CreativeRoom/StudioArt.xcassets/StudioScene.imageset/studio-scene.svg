@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 184" width="520" height="184">
+<!-- An isometric paper studio: a cut arch, a tiled floor and a Bézier ribbon. -->
+<g fill="none" stroke="#A697D4" stroke-width=".9" opacity=".65">
+ <path d="m14 153 167-85m-123 106 171-86m-129 107 174-87m-118 102 169-87m-114 95 166-84m-112 94 163-82m-107 94 167-84M52 141l152 76m-101-102 191 95m-144-119 187 93m-142-116 185 92m-136-117 185 92m-138-116 185 92"/>
+</g>
+<g stroke-linejoin="round">
+ <!-- Back: one folded, ribbed paper fan -->
+ <path fill="#A28AFF" d="M367 113a68 68 0 0 1 136 0z"/>
+ <path fill="none" stroke="#6C4CD3" stroke-width="1.3" d="m435 113-65-15m65 15-55-37m55 37-38-55m38 55-17-65m17 65V45m0 68 21-64m-21 64 40-54m-40 54 56-38m-56 38 65-16"/>
+ <!-- Cast shadows -->
+ <path fill="#A796D2" opacity=".58" d="m132 128 86-42 111 51-93 48zm172 30 74-35 85 38-71 35z"/>
+ <!-- An amber disk, half-tone hatch across the underside -->
+ <circle cx="197" cy="47" r="30" fill="#FFBD48"/>
+ <path d="M172 62q27 11 52-10c-3 24-39 32-52 10" fill="#FF9760"/>
+ <!-- Arch: offset back plate, inner reveal, face -->
+ <path fill="#EB625F" d="M215 133V77a43 43 0 0 1 86 0v56l-19 10-17-9V82a11 11 0 0 0-22 0v60z"/>
+ <path fill="#43276C" d="m214 136 17-8V85c0-20 24-22 30-5l-5 6c-10-6-24-1-24 13v37l-18 10z"/>
+ <path fill="#FF866F" fill-rule="evenodd" d="M195 143V87a43 43 0 0 1 86 0v56h-24V90a19 19 0 0 0-38 0v53z"/>
+ <path fill="#B14777" d="m281 143 20-10V77c0-10-3-18-7-25l-18 9c4 7 5 14 5 26z"/>
+ <path fill="#C24A68" d="m195 143 20 10 21-10-17-1z" opacity=".42"/>
+ <!-- Three indigo stairs, top surfaces offset by a common vanishing vector -->
+ <path fill="#6240BA" d="m281 156 0-13 16-8v-13l16-8v-13l26 13v39l-32 16z"/>
+ <path fill="#9371F6" d="m281 143 26 13 17-8-27-13zm16-21 26 13 17-8-27-13zm16-21 26 13 17-8-26-13z"/>
+ <path fill="#4F318C" d="m307 156 17-8v-13l16-8v-13l16-8v40l-49 24z"/>
+ <!-- The ribbon, handles and paper cursor are drawn by StudioScene. -->
+ <path d="m129 47 3-8 3 8 8 3-8 3-3 8-3-8-8-3z" fill="#744DB7"/>
+</g>
+</svg>

@@ -1,0 +1,228 @@
+{
+  "BaseColor": {
+    "color": [
+      0.47932,
+      0.467784,
+      0.603827,
+      1
+    ],
+    "metal": 0.36044026533875684,
+    "rough": 0.2261079595546881,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "BaseColorMatte": {
+    "color": [
+      0.64493,
+      0.629271,
+      0.814042,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "CamGray": {
+    "color": [
+      0,
+      0,
+      0,
+      1
+    ],
+    "metal": 0.5002842480953857,
+    "rough": 0.4814752324146192,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "SpeakerMic": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 0.5969985225179213,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "iPadMini6-texture-0.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "Flash": {
+    "color": [
+      0.8,
+      0.7871,
+      0.520608,
+      1
+    ],
+    "metal": 1,
+    "rough": 0,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Bezel": {
+    "color": [
+      0.009615739678686761,
+      0.009615739678686761,
+      0.009615739678686761,
+      1
+    ],
+    "metal": 0.7252506551386584,
+    "rough": 0,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "CamGlass": {
+    "color": [
+      0.0290997,
+      0.0290997,
+      0.0290997,
+      0.5185247675853808
+    ],
+    "metal": 1,
+    "rough": 0,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Cam1": {
+    "color": [
+      0.12371,
+      0.12371,
+      0.12371,
+      1
+    ],
+    "metal": 1,
+    "rough": 0.23218813271801975,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "CamBlack": {
+    "color": [
+      0,
+      0,
+      0,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Port": {
+    "color": [
+      0.0522181,
+      0.0522181,
+      0.0522181,
+      1
+    ],
+    "metal": 1,
+    "rough": 0.9883236778744118,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "CRScreen": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 0.5,
+    "rough": 0,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "iPadMini6-texture-1.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "Lens": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 0,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "iPadMini6-texture-2.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "BaseColorLogo": {
+    "color": [
+      0.47932,
+      0.467784,
+      0.603827,
+      1
+    ],
+    "metal": 1,
+    "rough": 0,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  }
+}

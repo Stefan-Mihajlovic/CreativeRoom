@@ -1,0 +1,222 @@
+{
+  "black_002": {
+    "color": [
+      0,
+      0,
+      0,
+      1
+    ],
+    "metal": 0.48000146286160106,
+    "rough": 0.7725737830820055,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "basecolor_001": {
+    "color": [
+      0.8148469999999993,
+      0.194618,
+      0.059512599999999936,
+      1
+    ],
+    "metal": 0.77,
+    "rough": 0.5,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "metalframe_002": {
+    "color": [
+      0.6105009999999993,
+      0.12477399999999982,
+      0.022173999999999937,
+      1
+    ],
+    "metal": 0.7725737830820055,
+    "rough": 0.5,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "metaL_001": {
+    "color": [
+      0.224701,
+      0.224701,
+      0.224701,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.9437147006771923,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "glass_002": {
+    "color": [
+      0.8,
+      0.8,
+      0.8,
+      0.05333349587351123
+    ],
+    "metal": 0,
+    "rough": 1,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "CRScreen": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 0,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "iPhone17ProMax-texture-0.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "Material_005": {
+    "color": [
+      0.913082,
+      0.266357,
+      0.0761852,
+      1
+    ],
+    "metal": 0.41295363947775837,
+    "rough": 0.18133388596993819,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Material_006": {
+    "color": [
+      0.479336,
+      0.310378,
+      0.0427645,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.9268857701576672,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Material_007": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.8211145618000169,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "iPhone17ProMax-texture-1.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "gray_001": {
+    "color": [
+      0.135633,
+      0.122139,
+      0.107023,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.9722914396058401,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "backpanel_001": {
+    "color": [
+      0.822784,
+      0.21222700000000005,
+      0.06662670000000002,
+      1
+    ],
+    "metal": 0.77,
+    "rough": 0.5,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "lensinglass": {
+    "color": [
+      0.0486287,
+      0.0486287,
+      0.0486287,
+      0.23009593934000558
+    ],
+    "metal": 0,
+    "rough": 0,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "logo_face": {
+    "color": [
+      0.8148469999999993,
+      0.194618,
+      0.059512599999999936,
+      1
+    ],
+    "metal": 0.77,
+    "rough": 0.5,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  }
+}

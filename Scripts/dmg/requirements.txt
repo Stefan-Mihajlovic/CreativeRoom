@@ -1,0 +1,2 @@
+dmgbuild==1.6.7
+resvg-py==0.5.0

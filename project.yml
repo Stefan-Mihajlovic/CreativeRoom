@@ -1,0 +1,75 @@
+name: CreativeRoom
+options:
+  bundleIdPrefix: studio.creativeroom
+  deploymentTarget:
+    macOS: "15.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
+  zstd:
+    url: https://github.com/facebook/zstd.git
+    exactVersion: 1.5.7
+targets:
+  CreativeRoom:
+    type: application
+    platform: macOS
+    dependencies:
+      - package: Sparkle
+      - package: zstd
+        product: libzstd
+    sources:
+      - path: CreativeRoom
+        excludes: ["Info.plist", "MockupAssets"]
+      - path: CreativeRoom/MockupAssets
+        type: folder
+        buildPhase: resources
+      - path: LICENSE
+        buildPhase: resources
+      - path: Examples/Starter Designs
+        type: folder
+        buildPhase: resources
+      - path: Examples/Phase Study.creativeroom
+        buildPhase: resources
+    postBuildScripts:
+      - name: Strip shipped executable
+        script: 'if [ "$CONFIGURATION" = "Release" ] && [ "$ENABLE_TESTABILITY" != "YES" ]; then /usr/bin/strip -S -x "$TARGET_BUILD_DIR/$EXECUTABLE_PATH"; fi'
+        basedOnDependencyAnalysis: false
+      - name: Pack lossless mockup models
+        script: 'if [ "$CONFIGURATION" = "Release" ]; then /usr/bin/python3 "$SRCROOT/Scripts/Mockups/package-models.py" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/MockupAssets"; fi'
+        basedOnDependencyAnalysis: false
+      - name: Embed encrypted peer transport
+        script: '"$SRCROOT/Scripts/build-peer.sh" "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers/creativeroom-peer"'
+        basedOnDependencyAnalysis: false
+    settings:
+      base:
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        INFOPLIST_FILE: CreativeRoom/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: studio.creativeroom.editor$(CREATIVEROOM_BUNDLE_SUFFIX)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        MARKETING_VERSION: "0.1.8"
+        CURRENT_PROJECT_VERSION: 108
+  CreativeRoomTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests
+      - path: Examples/Mobile UI Kit.creativeroom
+        buildPhase: resources
+    dependencies:
+      - target: CreativeRoom
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  CreativeRoom:
+    build:
+      targets:
+        CreativeRoom: all
+    test:
+      targets: [CreativeRoomTests]

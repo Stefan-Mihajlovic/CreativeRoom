@@ -1,0 +1,347 @@
+{
+  "Anodized_aluminum": {
+    "color": [
+      0.800387321127829,
+      0.800387321127829,
+      0.800387321127829,
+      1.0
+    ],
+    "metal": 0.27242422392874055,
+    "rough": 0.239178,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "normal": {
+      "file": "iPhone17Pro-texture-0.png",
+      "uv": 0,
+      "strength": 0.22439836393745996,
+      "transform": {
+        "offset": [
+          0,
+          -9
+        ],
+        "scale": [
+          10,
+          10
+        ]
+      }
+    }
+  },
+  "Plastic_antena": {
+    "color": [
+      0.7068906629744954,
+      0.7068906629744954,
+      0.7068906629744954,
+      1.0
+    ],
+    "metal": 0.0,
+    "rough": 0.5,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "normal": {
+      "file": "iPhone17Pro-texture-2.webp",
+      "uv": 0,
+      "strength": 0.4360605875651042,
+      "transform": {
+        "scale": [
+          15.473006833438609,
+          15.473006833438609
+        ]
+      }
+    }
+  },
+  "Plastic_port": {
+    "color": [
+      0.000918352,
+      0.000918352,
+      0.000918352,
+      1.0
+    ],
+    "metal": 0.0,
+    "rough": 0.413636,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Camera_filter": {
+    "color": [
+      0.0,
+      0.0,
+      0.0185015,
+      1.0
+    ],
+    "metal": 0.0,
+    "rough": 0.559091,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "material": {
+    "color": [
+      1.0,
+      0.943701,
+      0.58047,
+      1.0
+    ],
+    "metal": 0.0,
+    "rough": 0.5,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Glass_tint": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 0.0,
+    "rough": 0.04212119362571023,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Metal_Screw": {
+    "color": [
+      0.8,
+      0.8,
+      0.8,
+      1.0
+    ],
+    "metal": 0.9996969512014678,
+    "rough": 0.14515149665601326,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "normal": {
+      "file": "iPhone17Pro-texture-3.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "Plastic_LED": {
+    "color": [
+      1.0,
+      1.0,
+      1.0,
+      0.6057575572620738
+    ],
+    "metal": 0.0,
+    "rough": 0.109091,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "normal": {
+      "file": "iPhone17Pro-texture-4.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "Display_Frame": {
+    "color": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "metal": 0.0181818,
+    "rough": 0.05,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Camera_sapphire_miror": {
+    "color": [
+      0.0,
+      0.0,
+      0.0,
+      0.25
+    ],
+    "metal": 0.0,
+    "rough": 0.01,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Camera_mirror_filter": {
+    "color": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "metal": 0.0,
+    "rough": 0.5,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Camera_Lens": {
+    "color": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "metal": 0.0,
+    "rough": 0.0090909,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Metal_mesh": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 0.12090907241358902,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "iPhone17Pro-texture-5.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "normal": {
+      "file": "iPhone17Pro-texture-6.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "Frosted_glass": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 0.0,
+    "rough": 0.21181816332267991,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "normal": {
+      "file": "iPhone17Pro-texture-0.png",
+      "uv": 0,
+      "strength": 0.2183253359950819,
+      "transform": {
+        "scale": [
+          10.274351567392223,
+          10.274351567392223
+        ]
+      }
+    }
+  },
+  "Glass": {
+    "color": [
+      0.0,
+      0.0,
+      0.0,
+      0.25
+    ],
+    "metal": 1,
+    "rough": 0.0,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "OLED_off": {
+    "color": [
+      0.0201105,
+      0.0201105,
+      0.0201105,
+      1.0
+    ],
+    "metal": 0.0,
+    "rough": 0.0590909,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "CRScreen": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 0.0,
+    "rough": 0.0568182,
+    "alpha": "OPAQUE",
+    "emission": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "base": {
+      "file": "iPhone17Pro-texture-8.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "emissive": {
+      "file": "iPhone17Pro-texture-8.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  }
+}

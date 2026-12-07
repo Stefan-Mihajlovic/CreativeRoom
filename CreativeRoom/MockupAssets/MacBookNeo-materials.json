@@ -1,0 +1,350 @@
+{
+  "Anodized_aluminum": {
+    "color": [
+      1,
+      0.9033731818199158,
+      0.22879436612129211,
+      1
+    ],
+    "metal": 0.9750004410743713,
+    "rough": 0.5022727251052856,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "normal": {
+      "file": "MacBookNeo-texture-0.webp",
+      "uv": 0,
+      "strength": 0.3999999165534973,
+      "transform": {
+        "offset": [
+          0,
+          -32.33333407839141
+        ],
+        "scale": [
+          33.33333407839141,
+          33.33333407839141
+        ]
+      }
+    }
+  },
+  "Gold_pads": {
+    "color": [
+      0.800315260887146,
+      0.5091387033462524,
+      0.05557558685541153,
+      1
+    ],
+    "metal": 1,
+    "rough": 0.5,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "USBC_port": {
+    "color": [
+      0.7802853584289551,
+      0.8000858426094055,
+      0.19171684980392456,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.5,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Steel": {
+    "color": [
+      0.8620016574859619,
+      0.8620016574859619,
+      0.8620016574859619,
+      1
+    ],
+    "metal": 1,
+    "rough": 0.18571221828460693,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Touchpad_glass": {
+    "color": [
+      1,
+      0.9636629819869995,
+      0.1625899374485016,
+      0.7636363506317139
+    ],
+    "metal": 0,
+    "rough": 0.5068181753158569,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "normal": {
+      "file": "MacBookNeo-texture-0.webp",
+      "uv": 0,
+      "strength": 0.3999999165534973,
+      "transform": {
+        "offset": [
+          0,
+          -5.25000013969839
+        ],
+        "scale": [
+          6.25000013969839,
+          6.25000013969839
+        ]
+      }
+    }
+  },
+  "Touchpad_tint": {
+    "color": [
+      1,
+      0.9002509713172913,
+      0.27692902088165283,
+      1
+    ],
+    "metal": 0.6454547643661499,
+    "rough": 0.034090906381607056,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Keycap": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.28672555088996887,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "MacBookNeo-texture-3.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "normal": {
+      "file": "MacBookNeo-texture-2.webp",
+      "uv": 0,
+      "strength": 0.5999999046325684,
+      "transform": null
+    }
+  },
+  "Jack_port": {
+    "color": [
+      0.01590947061777115,
+      0.01590947061777115,
+      0.01590947061777115,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.2707006335258484,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Speaker_mesh": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 0.5,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "MacBookNeo-texture-4.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "Rubber_feet": {
+    "color": [
+      1,
+      0.9848542213439941,
+      0.2996372580528259,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.5,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Metal_screw": {
+    "color": [
+      0.8000229597091675,
+      0.759192705154419,
+      0.4032379388809204,
+      1
+    ],
+    "metal": 0.9044585824012756,
+    "rough": 0.13057324290275574,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Rubber_gasket": {
+    "color": [
+      0.011241929605603218,
+      0.011241929605603218,
+      0.011241929605603218,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.8184713125228882,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Plastic_cover": {
+    "color": [
+      0.018604133278131485,
+      0.018604133278131485,
+      0.018604133278131485,
+      1
+    ],
+    "metal": 0.07643312215805054,
+    "rough": 0.5,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Display_frame": {
+    "color": [
+      0,
+      0,
+      0,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.04140126705169678,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "CRScreen": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.028662413358688354,
+    "alpha": "OPAQUE",
+    "emission": [
+      0.5999999046325684,
+      0.5999999046325684,
+      0.5999999046325684
+    ],
+    "base": {
+      "file": "MacBookNeo-texture-5.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "emissive": {
+      "file": "MacBookNeo-texture-5.webp",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "Display_glass": {
+    "color": [
+      1,
+      1,
+      1,
+      0.09999997168779373
+    ],
+    "metal": 0,
+    "rough": 0.009090900421142578,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Camera_int": {
+    "color": [
+      0.03580944612622261,
+      0.034731000661849976,
+      0.053353458642959595,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.19318227469921112,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Camera_lens": {
+    "color": [
+      0,
+      0,
+      0,
+      0.7863636016845703
+    ],
+    "metal": 0,
+    "rough": 0.009999999776482582,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  }
+}

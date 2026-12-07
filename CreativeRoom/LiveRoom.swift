@@ -1,0 +1,461 @@
+import AppKit
+import Combine
+
+struct RoomInvitation: Codable {
+    var endpointID: String? {
+        (try? JSONSerialization.jsonObject(with: Data(route.utf8)) as? [String: Any])?["id"] as? String
+    }
+    let route: String
+    let secret: String
+    var link: String {
+        let address = Data(route.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "=", with: "")
+        return "creativeroom://join/" + address + "#" + secret
+    }
+    init(route: String, secret: String) { self.route = route; self.secret = secret }
+    init?(_ text: String) {
+        guard text.utf8.count < 16384, let u = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+              u.scheme?.lowercased() == "creativeroom", u.host == "join", u.port == nil, u.user == nil,
+              u.query == nil, let secret = u.fragment, secret.utf8.count == 32, secret.allSatisfy(\.isHexDigit) else { return nil }
+        var encoded = String(u.path.dropFirst()).replacingOccurrences(of:"_",with:"/").replacingOccurrences(of:"-",with:"+")
+        encoded += String(repeating: "=", count: (4 - encoded.count % 4) % 4)
+        guard let raw = Data(base64Encoded: encoded), let route = String(data: raw, encoding: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: raw) as? [String:Any], obj["id"] != nil, obj["addrs"] != nil else { return nil }
+        self.init(route: route, secret: secret)
+    }
+}
+
+enum RoomAccess: String, Codable { case edit, comment }
+
+struct RoomCamera: Codable, Equatable {
+    let page: UUID
+    let center: CGPoint
+    let zoom: Double
+    var valid: Bool { abs(center.x) < 1e10 && abs(center.y) < 1e10 && (0.005...12).contains(zoom) }
+}
+
+struct RoomMember: Codable, Equatable, Identifiable {
+    var id: String
+    var profile: StudioIdentity
+    var colorIndex: Int
+    var access: RoomAccess?
+    var color: NSColor {
+        let palette = ["9570FF","F97373","37BB9F","E99F40","498FFF","DB65B0","71B744","36ACC7"]
+        if palette.indices.contains(colorIndex) { return NSColor(hex:palette[colorIndex]) }
+        return NSColor(calibratedHue: (Double(colorIndex) * 0.61803398875).truncatingRemainder(dividingBy:1), saturation:0.65, brightness:0.87, alpha:1)
+    }
+}
+struct RoomPointer: Codable { var page: UUID; var point: CGPoint?; var camera: RoomCamera?; var selection: Set<UUID>?; var draft: RoomDraft? }
+enum RoomPacket: Codable {
+    case hello(StudioIdentity), profile(StudioIdentity), roster([RoomMember])
+    case welcome(String, String, LiveValue, [RoomMember]) // guest ID, document title, snapshot, roster
+    case edit(UUID, LiveEdits), commit(String, UUID, LiveEdits), rejected(UUID)
+    case cursor(String, RoomPointer)
+}
+
+struct PeerIO: Codable {
+    var kind: String
+    var id: String?
+    var route: String?
+    var secret: String?
+    var commentSecret: String?
+    var identityKey: String?
+    var online: Bool?
+    var commenter: Bool?
+    var packet: RoomPacket?
+    var detail: String?
+    var relay: Bool?
+}
+
+final class PeerProcess {
+    private let process = Process(), input = Pipe(), output = Pipe()
+    private let writer = DispatchQueue(label:"studio.creativeroom.peer.writer")
+    private let reader = DispatchQueue(label:"studio.creativeroom.peer.reader")
+    private var event: (PeerIO) -> Void
+    init(event: @escaping (PeerIO) -> Void) { self.event = event }
+    func start(_ setup: PeerIO) throws {
+        process.executableURL = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/creativeroom-peer")
+        process.standardInput = input; process.standardOutput = output; process.standardError = FileHandle.nullDevice
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        try process.run()
+        let stream = output.fileHandleForReading, deliver = event
+        reader.async {
+            var buffer = Data()
+            do {
+                // Pipe reads must return a partial line immediately (a cursor or invite is tiny).
+                var chunk = [UInt8](repeating:0,count:65536)
+                while true {
+                    let n = Darwin.read(stream.fileDescriptor,&chunk,65536)
+                    if n < 0 && errno == EINTR { continue }
+                    guard n > 0 else { break }
+                    let part = Data(chunk.prefix(n))
+                    var begin = part.startIndex
+                    while let newline = part[begin...].firstIndex(of:10) {
+                        buffer.append(part[begin..<newline]); begin = part.index(after:newline)
+                        guard buffer.count < 65 << 20 else { throw CocoaError(.fileReadTooLarge) }
+                        let msg: PeerIO
+                        do { msg = try JSONDecoder().decode(PeerIO.self, from: buffer) }
+                        catch {
+                            guard let raw = try JSONSerialization.jsonObject(with: buffer) as? [String:Any],
+                                  raw["kind"] as? String == "message", let id = raw["id"] as? String else { throw error }
+                            msg = PeerIO(kind:"malformed",id:id)
+                        }
+                        DispatchQueue.main.async { deliver(msg) }; buffer.removeAll(keepingCapacity:false)
+                    }
+                    buffer.append(part[begin...])
+                    guard buffer.count < 65 << 20 else { throw CocoaError(.fileReadTooLarge) }
+                }
+            } catch {}
+            DispatchQueue.main.async { deliver(PeerIO(kind:"ended")) }
+        }
+        send(setup)
+    }
+    func send(_ cmd: PeerIO) {
+        let handle = input.fileHandleForWriting, deliver = event
+        writer.async {
+            do {
+                var bytes = try JSONEncoder().encode(cmd)
+                guard bytes.count < 64 << 20 else { throw CocoaError(.fileReadTooLarge) }
+                bytes.append(10); try handle.write(contentsOf:bytes)
+            } catch { DispatchQueue.main.async { deliver(PeerIO(kind:"error", detail:"Could not send the update. The local document is still available.")) } }
+        }
+    }
+    func stop() {
+        // EOF lets iroh send a QUIC close immediately, including when there are no more edits.
+        writer.async { [input] in try? input.fileHandleForWriting.close() }
+        DispatchQueue.global().asyncAfter(deadline:.now()+2) { [process] in if process.isRunning { process.terminate() } }
+    }
+}
+
+@MainActor final class LiveRoom: ObservableObject {
+    enum Phase { case offline, starting, hosting, joining, joined }
+    weak var document: RoomDocument?
+    var profile = StudioProfile.shared
+    var connections = SharedRoomLibrary.shared
+    private(set) var joinedInvitation: RoomInvitation?
+    @Published private(set) var phase = Phase.offline
+    @Published private(set) var members: [RoomMember] = []
+    @Published private(set) var invite: String?
+    @Published private(set) var commentInvite: String?
+    @Published private(set) var following: String?
+    let followUpdates = PassthroughSubject<RoomCamera,Never>()
+    var commentOnly: Bool { phase == .joined && members.first { $0.id == myID }?.access == .comment }
+    private var peerAccess: [String:RoomAccess] = [:]
+    private var commentSecret = ""
+    private var localCamera: RoomCamera?
+    private var pendingCamera: Task<Void,Never>?
+    @Published var notice: String?
+    private(set) var pointers: [String:RoomPointer] = [:]
+    private var selectionPage: UUID?
+    private var selected = Set<UUID>()
+    private(set) var drafts: [String: (UUID, RoomDraft)] = [:]
+    let draftChanges = PassthroughSubject<Void,Never>()
+    let redraw = PassthroughSubject<Void,Never>()
+    private(set) var myID = ""
+    private var hostID = "", secret = "", generation = UUID()
+    private var bridge: PeerProcess?
+    private var nextColor = 1
+    private var canonical: LiveValue?
+    private var joinedDesign: Design?
+    private var sizeEstimate = 0
+    private var pending: [(UUID,LiveEdits)] = []
+    private var profileChanges: AnyCancellable?
+    private var lastPointer = Date.distantPast
+    private var setupTimeout: Task<Void,Never>?
+    var running: Bool { phase != .offline }
+    var connected: Bool { phase == .hosting || phase == .joined }
+    private var hosting: Bool { phase == .hosting || phase == .starting }
+
+    func start(invitation: RoomInvitation? = nil) {
+        guard !running, let document else { return }
+        do {
+            generation = UUID(); let token = generation
+            let identity = try invitation == nil ? connections.identity(for: document.chatIdentity.id) : nil
+            joinedInvitation = invitation
+            self.secret = invitation?.secret ?? identity!.editSecret
+            if invitation == nil {
+                let tree = try LiveValue.tree(document.design)
+                sizeEstimate = try JSONEncoder().encode(tree).count
+                guard sizeEstimate < 60 << 20 else { throw CocoaError(.fileReadTooLarge) }
+                commentSecret = identity!.commentSecret
+                canonical = tree
+                myID = "host"; members = [RoomMember(id:myID, profile:self.profile.identity,colorIndex:0)]
+            }
+            phase = invitation == nil ? .starting : .joining
+            notice = nil
+            let proc = PeerProcess { [weak self] msg in
+                guard let self, self.generation == token else { return }
+                self.receive(msg)
+            }
+            bridge = proc
+            try proc.start(PeerIO(kind:invitation == nil ? "host" : "join",route:invitation?.route,secret:secret,commentSecret:invitation == nil ? commentSecret : nil,identityKey:identity?.identityKey))
+            profileChanges = self.profile.$identity.dropFirst().sink { [weak self] profile in self?.profileChanged(profile) }
+            setupTimeout = Task { [weak self] in
+                try? await Task.sleep(for:.seconds(50))
+                guard !Task.isCancelled, let self, self.generation == token, !self.connected else { return }
+                self.connectionFailed("Connection timed out. Check that the host has started the session, then try again from Home.")
+            }
+        } catch { connectionFailed("Could not start this session: " + error.localizedDescription) }
+    }
+    private func connectionFailed(_ reason: String) {
+        let bookmark = joinedInvitation?.endpointID.flatMap { id in connections.bookmarks.first { $0.id == id } }
+        let failedSavedJoin = phase == .joining && bookmark != nil
+        stop(reason)
+        if failedSavedJoin, let bookmark, let document {
+            connections.connectionFailed(bookmark.id, message: reason)
+            let wasActive = DocumentTabs.shared.active == document.session
+            document.close()
+            if wasActive { DocumentTabs.shared.libraryLocation = document.design.workspace == .slides ? .slides : document.design.workspace == .vector ? .vector : .all; DocumentTabs.shared.showHome() }
+        }
+    }
+    func stop(_ reason: String? = nil) {
+        if phase == .joined, let id = joinedInvitation?.endpointID, let document {
+            connections.updatePreview(id, design: document.design)
+        }
+        generation = UUID(); setupTimeout?.cancel(); setupTimeout = nil; bridge?.stop(); bridge = nil
+        drafts.removeAll(); draftChanges.send(); profileChanges = nil; phase = .offline; members = []; invite = nil; pointers = [:]; pending = []
+        pendingCamera?.cancel(); pendingCamera = nil; following = nil; peerAccess = [:]
+        commentInvite = nil; commentSecret = ""; joinedDesign = nil; sizeEstimate = 0; canonical = nil; secret = ""; myID = ""; hostID = ""; nextColor = 1; notice = reason; redraw.send()
+    }
+    func leaveSession() {
+        if phase == .joined {
+            let needsSave = !pending.isEmpty || document?.fileURL != nil
+            stop()
+            if let document {
+                if needsSave { DocumentTabs.shared.close(document.session) } else { document.close() }
+            }
+        } else { stop() }
+    }
+    private func hostDisconnected() {
+        let joined = phase == .joined
+        let needsSave = !pending.isEmpty || document?.fileURL != nil
+        if let id = joinedInvitation?.endpointID { connections.setAvailability(.offline, for: id) }
+        stop("The host ended the connection. Rejoin from Home when they are online.")
+        if joined, let document {
+            if !needsSave {
+                let wasActive = DocumentTabs.shared.active == document.session
+                document.close()
+                if wasActive { DocumentTabs.shared.libraryLocation = document.design.workspace == .slides ? .slides : document.design.workspace == .vector ? .vector : .all; DocumentTabs.shared.showHome() }
+            } else { DocumentTabs.shared.close(document.session) }
+        }
+    }
+    private func send(_ p: RoomPacket, _ recipient: String) { bridge?.send(PeerIO(kind:"send",id:recipient,packet:p)) }
+    private func broadcast(_ p: RoomPacket, except: String? = nil) {
+        for member in members where member.id != myID && member.id != except { send(p,member.id) }
+    }
+    private func receive(_ msg: PeerIO) {
+        switch msg.kind {
+        case "ready":
+            guard hosting, let route = msg.route else { return }
+            phase = .hosting; invite = RoomInvitation(route: route,secret:secret).link
+            commentInvite = RoomInvitation(route:route, secret:commentSecret).link
+            broadcastCamera()
+            if msg.relay == false { notice = "Internet relay unavailable. This invite may work only on reachable networks." }
+        case "up":
+            if hosting, let id = msg.id, let commenter = msg.commenter { peerAccess[id] = commenter ? .comment : .edit }
+            if phase == .joining, let id = msg.id { hostID = id; send(.hello(self.profile.identity),id) }
+        case "down":
+            guard let id = msg.id else { return }
+            if hosting {
+                drafts[id] = nil; draftChanges.send(); peerAccess[id] = nil; if following == id { following = nil }; members.removeAll { $0.id == id }; pointers[id] = nil; broadcast(.roster(members)); redraw.send()
+            } else if id == hostID { hostDisconnected() }
+        case "malformed":
+            if hosting, let id = msg.id { bridge?.send(PeerIO(kind:"drop",id:id)) }
+            else { stop("Invalid update from the host. Your local copy was kept.") }
+        case "error", "ended":
+            if phase == .joined { hostDisconnected() } else { connectionFailed(msg.detail ?? "Session ended.") }
+        case "message":
+            guard let id = msg.id, let packet = msg.packet else { return }
+            do { try handle(packet, from:id) } catch {
+                if hosting { bridge?.send(PeerIO(kind:"drop",id:id)) }
+                else { stop("Could not apply the shared document. Your local copy was kept.") }
+            }
+        default: break
+        }
+    }
+    private func handle(_ packet: RoomPacket, from id: String) throws {
+        guard let doc = document else { return }
+        if hosting {
+            if case let .hello(profile) = packet {
+                guard let access = peerAccess[id], profile.valid, !members.contains(where: { $0.id == id }), let canonical else { return }
+                members.append(RoomMember(id:id, profile:profile, colorIndex:nextColor, access:access)); nextColor += 1
+                send(.welcome(id,doc.tabTitle,canonical,members),id)
+                broadcast(.roster(members),except:id)
+                for (peer,var p) in pointers { p.draft = drafts[peer]?.1; send(.cursor(peer,p),id) }
+                return
+            }
+            guard let idx = members.firstIndex(where:{ $0.id == id }) else { return }
+            switch packet {
+            case let .profile(p) where p.valid: members[idx].profile = p; broadcast(.roster(members))
+            case let .edit(tag,edits):
+                guard let base = canonical else { return }
+                guard members[idx].access != .comment || edits.onlyComments else { send(.rejected(tag),id); return }
+                do {
+                    let updated = try edits.applied(to:base)
+                    if let typed = edits.applyingTyping(to:doc.design) {
+                        try checkSize(updated, increment:edits)
+                        canonical = updated; doc.receiveShared(typed); broadcast(.commit(id,tag,edits))
+                        break
+                    }
+                    let design = try updated.design()
+                    try checkSize(updated)
+                    canonical = updated; doc.receiveShared(design); broadcast(.commit(id,tag,LiveEdits(base,updated)))
+                } catch { send(.rejected(tag),id) }
+            case let .cursor(_,p) where validPointer(p) && (p.draft == nil || members[idx].access != .comment):
+                receivePointer(p, from:id); broadcast(.cursor(id,p),except:id)
+            default: break
+            }
+        } else if id == hostID {
+            switch packet {
+            case let .welcome(assigned,title,tree,roster) where phase == .joining:
+                let design = try tree.design()
+                guard roster.allSatisfy({ $0.profile.valid && $0.colorIndex >= 0 }), roster.contains(where: { $0.id == assigned }) else { throw CocoaError(.fileReadCorruptFile) }
+                canonical = tree; joinedDesign = design; myID = assigned; members = roster; doc.receiveShared(design); doc.displayName = String(title.prefix(100)) + " (shared)"; phase = .joined
+                if let invitation = joinedInvitation, let host = roster.first(where: { $0.id == "host" }) {
+                    connections.remember(invitation, title: title, host: host.profile, workspace: design.workspace ?? .design,
+                                         access: roster.first(where: { $0.id == assigned })?.access ?? .edit, design: design)
+                    if let error = connections.error { notice = error }
+                }
+                broadcastCamera()
+                DocumentTabs.shared.refreshTitle(doc)
+            case let .roster(list) where phase == .joined:
+                guard list.allSatisfy({ $0.profile.valid && $0.colorIndex >= 0 }), Set(list.map(\.id)).count == list.count else { return }
+                if let following, !list.contains(where:{ $0.id == following }) { self.following = nil }
+                drafts = drafts.filter { key,_ in list.contains { $0.id == key } }; draftChanges.send()
+                members = list; pointers = pointers.filter { key,_ in list.contains { $0.id == key } }; redraw.send()
+            case let .commit(author,tag,patch) where phase == .joined:
+                guard let base = canonical else { return }
+                let tree = try patch.applied(to:base)
+                joinedDesign = try joinedDesign.flatMap { patch.applyingTyping(to:$0) } ?? tree.design()
+                canonical = tree
+                if author == myID { pending.removeAll { $0.0 == tag } }
+                try rebase()
+            case let .rejected(tag):
+                pending.removeAll { $0.0 == tag }; try rebase(); notice = "An edit conflicted with another change and could not be applied."
+            case let .cursor(peer,p) where validPointer(p) && peer != myID: receivePointer(p, from:peer)
+            default: break
+            }
+        }
+    }
+    private func rebase() throws {
+        guard var tree = canonical else { return }
+        var visible = try joinedDesign ?? tree.design()
+        for (_,op) in pending {
+            let candidate = try op.applied(to:tree)
+            if let valid = op.applyingTyping(to:visible) ?? (try? candidate.design()) { tree = candidate; visible = valid }
+        }
+        document?.receiveShared(visible)
+    }
+    private func checkSize(_ tree: LiveValue, increment: LiveEdits? = nil) throws {
+        // A patch is an upper bound on the added JSON bytes. Measure the complete
+        // snapshot again only near the limit or after a structural change.
+        if let increment { sizeEstimate += try JSONEncoder().encode(increment).count }
+        if increment == nil || sizeEstimate >= 60 << 20 {
+            let actual = try JSONEncoder().encode(tree).count
+            guard actual < 60 << 20 else { throw CocoaError(.fileReadTooLarge) }
+            sizeEstimate = actual
+        }
+    }
+    func local(_ previous: Design, _ next: Design) {
+        guard hosting || phase == .joined else { return }
+        do {
+            if let typing = LiveEdits.typing(previous,next), let base = canonical {
+                let tag = UUID()
+                if hosting {
+                    let updated = try typing.applied(to:base)
+                    try checkSize(updated, increment:typing); canonical = updated
+                    broadcast(.commit(myID,tag,typing))
+                } else { pending.append((tag,typing)); send(.edit(tag,typing),hostID) }
+                return
+            }
+            let after = try LiveValue.tree(next)
+            let edits = LiveEdits(try LiveValue.tree(previous),after)
+            guard !edits.changes.isEmpty else { return }
+            try checkSize(after)
+            let tag = UUID()
+            if hosting { canonical = after; broadcast(.commit(myID,tag,edits)) }
+            else { pending.append((tag,edits)); send(.edit(tag,edits),hostID) }
+        } catch { stop("This edit exceeded the session limits. Your changes are still in the local document.") }
+    }
+    private func profileChanged(_ p: StudioIdentity) {
+        if hosting { if !members.isEmpty { members[0].profile = p }; broadcast(.roster(members)) }
+        else if phase == .joined { send(.profile(p),hostID) }
+    }
+    private func validPointer(_ p: RoomPointer) -> Bool {
+        guard p.camera?.valid != false, (p.selection?.count ?? 0) <= 8192, (p.draft?.updates.count ?? 0) <= 8192 else { return false }
+        guard let point = p.point else { return true }
+        return abs(point.x) < 1e10 && abs(point.y) < 1e10
+    }
+    private func receivePointer(_ p: RoomPointer, from peer: String) {
+        let changed = pointers[peer]?.camera != p.camera
+        var pointer = p
+        pointer.draft = nil
+        pointers[peer] = pointer
+        if let draft = p.draft {
+            drafts[peer] = draft.updates.isEmpty ? nil : (p.page, draft)
+            draftChanges.send()
+        } else if let old = drafts[peer], old.0 != p.page {
+            drafts[peer] = nil; draftChanges.send()
+        }
+        if following == peer, changed, let camera = p.camera { followUpdates.send(camera) }
+        redraw.send()
+    }
+    func follow(_ peer: String?) {
+        guard let peer, peer != myID, members.contains(where: { $0.id == peer }) else {
+            if following != nil { following = nil }
+            return
+        }
+        following = peer
+        if let camera = pointers[peer]?.camera { followUpdates.send(camera) }
+    }
+    func movedCamera(_ camera: RoomCamera) {
+        guard camera.valid, localCamera != camera else { return }
+        localCamera = camera
+        guard connected, pendingCamera == nil else { return }
+        pendingCamera = Task { [weak self] in
+            try? await Task.sleep(for:.milliseconds(40))
+            guard !Task.isCancelled, let self else { return }
+            self.pendingCamera = nil
+            self.broadcastCamera()
+        }
+    }
+    private func broadcastCamera() {
+        guard connected, let camera = localCamera else { return }
+        let last = pointers[myID]
+        let p = RoomPointer(page:camera.page, point:last?.page == camera.page ? last?.point : nil, camera:camera)
+        publish(p)
+    }
+    func select(_ ids: Set<UUID>, page: UUID) {
+        guard selectionPage != page || selected != ids else { return }
+        selectionPage = page; selected = ids
+        guard connected else { return }
+        publish(RoomPointer(page:page, point:pointers[myID].flatMap { $0.page == page ? $0.point : nil }, camera:localCamera))
+    }
+    func showDraft(_ draft: RoomDraft, page: UUID) {
+        guard connected, !commentOnly else { return }
+        guard !draft.updates.isEmpty || drafts[myID] != nil else { return }
+        drafts[myID] = draft.updates.isEmpty ? nil : (page,draft)
+        publish(RoomPointer(page:page, point:pointers[myID].flatMap { $0.page == page ? $0.point : nil }, camera:localCamera, draft:draft))
+    }
+    func preview(on page: Artboard) -> Artboard? {
+        var result: Artboard?
+        for member in members where member.id != myID {
+            if let (id,draft) = drafts[member.id], id == page.id, let next = draft.applying(to:result ?? page) { result = next }
+        }
+        return result
+    }
+    private func publish(_ pointer: RoomPointer) {
+        var p = pointer
+        p.selection = p.page == selectionPage ? Set(selected.prefix(8192)) : nil
+        var stored = p; stored.draft = nil; pointers[myID] = stored
+        if hosting { broadcast(.cursor(myID,p)) } else { send(.cursor(myID,p),hostID) }
+    }
+    func point(_ position: CGPoint?, page: UUID) {
+        guard connected else { return }
+        let now = Date()
+        guard position == nil || now.timeIntervalSince(lastPointer) >= 1/30.0 else { return }
+        lastPointer = now
+        let p = RoomPointer(page:page,point:position,camera:localCamera)
+        publish(p)
+    }
+}

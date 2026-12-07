@@ -1,0 +1,10 @@
+{
+  "ScannedStone.usdz": {
+    "author": "Rico Cilliers",
+    "source": "https://polyhaven.com/a/boulder_01",
+    "license": "CC0",
+    "sha256": "65f1d303d70be65ebf17912ddfa4e2fc495e12192cccea89cc93e639558b626c",
+    "textureResolution": 2048,
+    "conversion": "Scripts/Mockups/convert-environment.py"
+  }
+}

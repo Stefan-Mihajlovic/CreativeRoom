@@ -1,0 +1,190 @@
+{
+  "Black_Glass": {
+    "color": [
+      0,
+      0,
+      0,
+      1
+    ],
+    "metal": 0,
+    "rough": 0,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Black_Plastic": {
+    "color": [
+      0,
+      0,
+      0,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.5,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Glass": {
+    "color": [
+      0.8,
+      0.8,
+      0.8,
+      0
+    ],
+    "metal": 0,
+    "rough": 0,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "CRScreen": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 0,
+    "rough": 0,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "MacBookPro13-texture-0.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "Space_Grey": {
+    "color": [
+      0.0650136,
+      0.0650136,
+      0.0650136,
+      1
+    ],
+    "metal": 0.5,
+    "rough": 0.4,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Space_Grey_001": {
+    "color": [
+      0.0325931,
+      0.0325931,
+      0.0325931,
+      1
+    ],
+    "metal": 0.5,
+    "rough": 0,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Camera_Light": {
+    "color": [
+      0.0108853,
+      0.8,
+      0,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.5,
+    "alpha": "OPAQUE",
+    "emission": [
+      0.0279693,
+      1,
+      0
+    ]
+  },
+  "Caps_Lock_Light": {
+    "color": [
+      0.242651,
+      0.8,
+      0,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.5,
+    "alpha": "OPAQUE",
+    "emission": [
+      0.0279693,
+      1,
+      0
+    ]
+  },
+  "Material_001": {
+    "color": [
+      0.8,
+      0.8,
+      0.8,
+      1
+    ],
+    "metal": 1,
+    "rough": 0,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ]
+  },
+  "Keys_001": {
+    "color": [
+      0.8,
+      0.8,
+      0.8,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.5,
+    "alpha": "OPAQUE",
+    "emission": [
+      1,
+      1,
+      1
+    ]
+  },
+  "Touch_Bar_Shot_2021_04_02_at_18_13_28": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 0,
+    "rough": 0.5,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "MacBookPro13-texture-1.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  }
+}

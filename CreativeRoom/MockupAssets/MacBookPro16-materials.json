@@ -1,0 +1,486 @@
+{
+  "zhGRTuGrQoJflBD": {
+    "color": [
+      0.150462,
+      0.151463,
+      0.153846,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "metalRough": {
+      "file": "MacBookPro16-texture-1.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "normal": {
+      "file": "MacBookPro16-texture-0.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "lmWQsEjxpsebDlK": {
+    "color": [
+      0.6846,
+      0.689157,
+      0.7,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "metalRough": {
+      "file": "MacBookPro16-texture-2.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "normal": {
+      "file": "MacBookPro16-texture-0.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "LtEafgAVRolQqRw": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0.005,
+      0.005,
+      0.005
+    ],
+    "base": {
+      "file": "MacBookPro16-texture-3.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "metalRough": {
+      "file": "MacBookPro16-texture-5.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "normal": {
+      "file": "MacBookPro16-texture-4.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "iyDJFXmHelnMTbD": {
+    "color": [
+      0.6846,
+      0.689157,
+      0.7,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "metalRough": {
+      "file": "MacBookPro16-texture-6.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "normal": {
+      "file": "MacBookPro16-texture-0.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "eJObPwhgFzvfaoZ": {
+    "color": [
+      0.00522,
+      0.00547221,
+      0.006,
+      1
+    ],
+    "metal": 0.2,
+    "rough": 0.9,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "normal": {
+      "file": "MacBookPro16-texture-7.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "nDsMUuDKliqGFdU": {
+    "color": [
+      0.310866,
+      0.313177,
+      0.317802,
+      1
+    ],
+    "metal": 1,
+    "rough": 0.55,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "normal": {
+      "file": "MacBookPro16-texture-7.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "CRQixVLpahJzhJc": {
+    "color": [
+      0.6846,
+      0.689157,
+      0.7,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "normal": {
+      "file": "MacBookPro16-texture-0.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "YYwBgwvcyZVOOAA": {
+    "color": [
+      0.7,
+      0.7,
+      0.7,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "metalRough": {
+      "file": "MacBookPro16-texture-2.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "SLGkCohDDelqXBu": {
+    "color": [
+      0.2,
+      0.2,
+      0.2,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "normal": {
+      "file": "MacBookPro16-texture-0.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "WnHKXHhScfUbJQi": {
+    "color": [
+      0.00522,
+      0.00547221,
+      0.006,
+      1
+    ],
+    "metal": 0.2,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "metalRough": {
+      "file": "MacBookPro16-texture-9.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "normal": {
+      "file": "MacBookPro16-texture-8.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "fNHiBfcxHUJCahl": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "MacBookPro16-texture-10.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "normal": {
+      "file": "MacBookPro16-texture-11.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "LpqXZqhaGCeSzdu": {
+    "color": [
+      0.7824,
+      0.787608,
+      0.8,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "metalRough": {
+      "file": "MacBookPro16-texture-12.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "normal": {
+      "file": "MacBookPro16-texture-0.jpg",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "gMtYExgrEUqPfln": {
+    "color": [
+      0.6357,
+      0.639931,
+      0.65,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "normal": {
+      "file": "MacBookPro16-texture-0.jpg",
+      "uv": 1,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "JvMFZolVCdpPqjj": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 0.524,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "MacBookPro16-texture-13.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "CRScreen": {
+    "color": [
+      0,
+      0,
+      0,
+      1
+    ],
+    "metal": 0.9,
+    "rough": 0.1,
+    "alpha": "OPAQUE",
+    "emission": [
+      1,
+      1,
+      1
+    ],
+    "emissive": {
+      "file": "MacBookPro16-texture-14.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "ZCDwChwkbBfITSW": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "MacBookPro16-texture-15.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "PaletteMaterial001": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "MacBookPro16-texture-16.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "metalRough": {
+      "file": "MacBookPro16-texture-17.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "PaletteMaterial002": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "BLEND",
+    "emission": [
+      0,
+      0,
+      0
+    ],
+    "base": {
+      "file": "MacBookPro16-texture-16.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "metalRough": {
+      "file": "MacBookPro16-texture-17.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  },
+  "PaletteMaterial003": {
+    "color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "metal": 1,
+    "rough": 1,
+    "alpha": "OPAQUE",
+    "emission": [
+      0.00489643,
+      0.00489643,
+      0.00489643
+    ],
+    "base": {
+      "file": "MacBookPro16-texture-16.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    },
+    "metalRough": {
+      "file": "MacBookPro16-texture-17.png",
+      "uv": 0,
+      "strength": 1,
+      "transform": null
+    }
+  }
+}
