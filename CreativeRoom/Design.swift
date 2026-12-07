@@ -618,18 +618,18 @@ enum BoardRenderer {
         ImageRasterCache.image(data, pixels: ImageRasterCache.pixels(in:rect,context:context))
     }
 
-    static func draw(_ board: Artboard, video: ((Layer) -> NSImage?)? = nil) {
+    static func draw(_ board: Artboard, forPDF: Bool = false, video: ((Layer) -> NSImage?)? = nil) {
         NSGraphicsContext.saveGraphicsState()
         board.rect.clip()
         if board.transparent != true {
             NSColor(hex: board.background).setFill()
             board.rect.fill()
         }
-        drawLayers(board.layers, background: board.transparent == true ? nil : board.background, video:video)
+        drawLayers(board.layers, background: board.transparent == true ? nil : board.background, forPDF: forPDF, video:video)
         NSGraphicsContext.restoreGraphicsState()
     }
 
-    static func drawLayers(_ layers: [Layer], excluding editingID: UUID? = nil, background: String? = nil, children existing: [UUID?:[Layer]]? = nil, effectsCache: CanvasEffectCache? = nil, video: ((Layer) -> NSImage?)? = nil) {
+    static func drawLayers(_ layers: [Layer], excluding editingID: UUID? = nil, background: String? = nil, children existing: [UUID?:[Layer]]? = nil, effectsCache: CanvasEffectCache? = nil, forPDF: Bool = false, video: ((Layer) -> NSImage?)? = nil) {
         let children = existing ?? Dictionary(grouping: resolvedBooleanLayers(layers), by: \.parentID)
 
         func fill(_ layer: Layer, in cg: CGContext) {
@@ -715,16 +715,7 @@ enum BoardRenderer {
                         if layer.hasRoundedCorners { layer.path().addClip() }
                         image.draw(in: layer.rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
                     } else if layer.kind == .text {
-                        guard layer.hasVisibleFill else { return }
-                        let textRect = layer.textDrawingRect
-                        gc.clip(to: textRect)
-                        if layer.paint != nil && layer.textRuns == nil { gc.beginTransparencyLayer(auxiliaryInfo: nil) }
-                        layer.attributedText.draw(with: textRect, options: [.usesLineFragmentOrigin, .usesFontLeading])
-                        if layer.paint != nil && layer.textRuns == nil {
-                            gc.setBlendMode(.sourceIn)
-                            layer.drawPaint(in: layer.rect.union(textRect), context: gc)
-                            gc.endTransparencyLayer()
-                        }
+                        drawText(layer, in: gc, forPDF: forPDF)
                     } else {
                         let path = layer.path()
                         if let regions = layer.vectorFillPaths {
@@ -795,6 +786,51 @@ enum BoardRenderer {
         }
     }
 
+    private static func drawText(_ layer: Layer, in context: CGContext, forPDF: Bool) {
+        guard layer.hasVisibleFill else { return }
+        let rect = layer.textDrawingRect
+        let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
+        context.clip(to: rect)
+        guard layer.paint != nil, layer.textRuns == nil else {
+            layer.attributedText.draw(with: rect, options: options)
+            return
+        }
+
+        if forPDF {
+            let fills = layer.fillStack.filter { $0.hidden != true }
+            if fills.count == 1, let paint = fills.first, paint.kind == .solid, let ink = paint.stops.first {
+                var attributes = layer.textAttributes()
+                attributes[.foregroundColor] = ink.color.withAlphaComponent(ink.alpha * (paint.opacity ?? 1))
+                (layer.text as NSString).draw(with: rect, options: options, attributes: attributes)
+                return
+            }
+        }
+
+        func drawPaintedText(in cg: CGContext) {
+            cg.beginTransparencyLayer(auxiliaryInfo: nil)
+            layer.attributedText.draw(with: rect, options: options)
+            cg.setBlendMode(.sourceIn)
+            layer.drawPaint(in: layer.rect.union(rect), context: cg)
+            cg.endTransparencyLayer()
+        }
+        guard forPDF else { drawPaintedText(in: context); return }
+
+        // PDF cannot encode source-in. Composite just the painted glyphs on a
+        // transparent bitmap, retaining TextKit's layout and fallback fonts.
+        let bounds = rect.intersection(context.boundingBoxOfClipPath).integral
+        guard !bounds.isEmpty else { return }
+        let scale = min(3, 4096 / max(bounds.width, bounds.height))
+        if let image = try? bitmap(in: bounds, scale: scale, drawContent: drawPaintedText) {
+            context.translateBy(x: bounds.minX, y: bounds.minY + CGFloat(image.height) / scale)
+            context.scaleBy(x: 1 / scale, y: -1 / scale)
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        } else {
+            context.addPath(layer.textOutline())
+            context.clip()
+            layer.drawPaint(in: layer.rect.union(rect), context: context)
+        }
+    }
+
     static func png(_ board: Artboard, scale: CGFloat = 1, bounds: CGRect? = nil) throws -> Data {
         try png(in: bounds ?? board.rect, scale: scale) { draw(board) }
     }
@@ -809,6 +845,17 @@ enum BoardRenderer {
     }
 
     private static func png(in bounds: CGRect, scale: CGFloat, drawContent: () -> Void) throws -> Data {
+        let image = try bitmap(in: bounds, scale: scale) { _ in drawContent() }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
+        return data as Data
+    }
+
+    private static func bitmap(in bounds: CGRect, scale: CGFloat, drawContent: (CGContext) -> Void) throws -> CGImage {
         let width = ceil(bounds.width * scale), height = ceil(bounds.height * scale)
         guard (1...8192).contains(width), (1...8192).contains(height) else { throw CocoaError(.fileWriteOutOfSpace) }
         let w = Int(width), h = Int(height)
@@ -823,15 +870,9 @@ enum BoardRenderer {
         context.scaleBy(x: scale, y: -scale)
         context.translateBy(x: -bounds.minX, y: -bounds.minY)
         context.clip(to: bounds)
-        drawContent()
+        drawContent(context)
         NSGraphicsContext.restoreGraphicsState()
-        let data = NSMutableData()
-        guard let image = context.makeImage(),
-              let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-        CGImageDestinationAddImage(destination, image, nil)
-        guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
-        return data as Data
+        guard let image = context.makeImage() else { throw CocoaError(.fileWriteUnknown) }
+        return image
     }
 }

@@ -179,6 +179,49 @@ extension WorkspaceFeatureTests {
         XCTAssertEqual(ProjectLibrary.workspace(of: legacy), .slides)
     }
 
+    @MainActor func testPDFTextFillsStayInsideGlyphs() async throws {
+        let frame = Layer(kind: .frame, name: "Slide", x: 0, y: 0, width: 280, height: 90, fill: "FFFFFF")
+        var text = Layer(kind: .text, name: "Title", x: 10, y: 10, width: 260, height: 70)
+        text.fontSize = 32
+        text.text = "Čitljiv naslov"
+        var paint = LayerPaint("8A1833")
+        var deck = DesignWorkspace.slides.newDocument()
+        deck.boards = []
+        for kind in [PaintKind.solid, .linear] {
+            var slide = frame
+            slide.id = UUID()
+            text.id = UUID()
+            text.parentID = slide.id
+            paint.kind = kind
+            text.setFills([paint])
+            deck.boards.append(Artboard(layers: [slide, text]))
+        }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try await SlideExport.write(deck, format: .pdf, to: file)
+        let pdf = try XCTUnwrap(PDFDocument(url: file))
+        XCTAssertEqual(pdf.pageCount, 2)
+        for index in 0..<pdf.pageCount {
+            let page = try XCTUnwrap(pdf.page(at: index))
+            if index == 0 { XCTAssertTrue(page.string?.contains(text.text) == true) }
+            let thumb = page.thumbnail(of: frame.rect.size, for: .mediaBox)
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(thumb.tiffRepresentation)))
+            var letterPixels = 0
+            var lastInkX = 0
+            for y in (bitmap.pixelsHigh / 6)..<(bitmap.pixelsHigh * 5 / 6) {
+                for x in (bitmap.pixelsWide / 20)..<(bitmap.pixelsWide * 19 / 20) {
+                    let color = try XCTUnwrap(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                    if color.greenComponent < 0.65 {
+                        lastInkX = max(lastInkX, x)
+                        letterPixels += 1
+                    }
+                }
+            }
+            XCTAssertGreaterThan(letterPixels, 100)
+            XCTAssertLessThan(lastInkX, bitmap.pixelsWide * 3 / 4, "Trailing whitespace must stay unpainted")
+        }
+    }
+
     @MainActor func testSlideExportOrderAndPageContents() async throws {
         var design = DesignWorkspace.slides.newDocument()
         func slide(_ fill: String, hidden: Bool = false) -> Layer {

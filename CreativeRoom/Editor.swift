@@ -1912,7 +1912,7 @@ struct Editor: View {
 final class PrintView: NSView {
     var board = Artboard()
     override var isFlipped: Bool { true }
-    override func draw(_ dirtyRect: NSRect) { BoardRenderer.draw(board) }
+    override func draw(_ dirtyRect: NSRect) { BoardRenderer.draw(board, forPDF: true) }
 }
 enum AlignmentAction: String, CaseIterable {
     case left = "Align left", horizontal = "Align horizontal centers", right = "Align right"
@@ -1949,6 +1949,8 @@ struct StringField: View {
     var placeholder: String? = nil
     var scrubValue: Double? = nil
     var scrubRange: ClosedRange<Double>? = nil
+    var scrubStep = 1.0
+    var scrubSuffix = ""
     var inlineSymbol: String? = nil
     var accessory: AnyView? = nil
     var apply: (String)->Void
@@ -1962,8 +1964,10 @@ struct StringField: View {
                 if let scrubValue {
                     ZStack {
                         if compact { Text(label).font(.caption.weight(.medium)) }
-                        else { Image(systemName: inlineSymbol ?? ["Opacity %":"circle.lefthalf.filled","Radius":"rectangle.roundedtop","Size":"textformat.size","Width":"lineweight"][label] ?? "arrow.left.and.right").font(.caption) }
-                        NumericDrag(value:scrubValue,range:scrubRange) { n in apply(n.formatted(.number.grouping(.never).precision(.fractionLength(0...2)))) }
+                        else { Image(systemName: inlineSymbol ?? ["Opacity %":"circle.lefthalf.filled","Radius":"rectangle.roundedtop","Size":"textformat.size","Line height":"arrow.up.and.down.text.horizontal","Width":"lineweight"][label] ?? "arrow.left.and.right").font(.caption) }
+                        NumericDrag(value: scrubValue, range: scrubRange, step: scrubStep) { number in
+                            apply(number.formatted(.number.grouping(.never).precision(.fractionLength(0...2))) + scrubSuffix)
+                        }
                     }.foregroundStyle(.secondary).frame(width:19,height:26).pointerStyle(.columnResize).help("Drag to change " + label + ". Option for fine steps, Shift for large steps.")
                 }
                 TextField(label,text:$draft,prompt: placeholder.map { Text($0) }).labelsHidden().textFieldStyle(.plain).focused($focused)

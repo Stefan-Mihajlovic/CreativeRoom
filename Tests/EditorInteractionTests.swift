@@ -198,6 +198,43 @@ final class EditorInteractionTests: XCTestCase {
     }
 
 
+    @MainActor func testLineHeightHandleConvertsAutoToRelativeSpacing() throws {
+        var text = Layer(kind: .text, name: "Paragraph", x: 0, y: 0, width: 240, height: 100)
+        text.text = "First line\nSecond line"
+        text.fontSize = 32
+        let host = NSHostingView(rootView: TypefaceInspector(layer: text) { change in change(&text) })
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 320, height: 750),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        func handles(in view: NSView) -> [NumericDrag.Handle] {
+            view.subviews.compactMap { $0 as? NumericDrag.Handle } + view.subviews.flatMap { handles(in: $0) }
+        }
+        let scrub = try XCTUnwrap(handles(in: host).first { $0.step == 0.1 })
+        let natural = NSLayoutManager().defaultLineHeight(for: text.font) / text.fontSize * 100
+        XCTAssertEqual(scrub.value, natural, accuracy: 0.001)
+        scrub.beginDrag(at: .zero)
+        XCTAssertEqual(text.lineHeightLabel, "Auto")
+        scrub.track(at: CGPoint(x: 2, y: 0), modifiers: .option, screens: []) { _ in false }
+        let percent = try XCTUnwrap(text.typography.lineHeightPercent)
+        XCTAssertEqual(percent, (natural * 10).rounded() / 10 + 0.2, accuracy: 0.001)
+        XCTAssertTrue(text.lineHeightLabel.hasSuffix("%"))
+        let stored = try JSONDecoder().decode(Layer.self, from: JSONEncoder().encode(text))
+        text.fontSize = 64
+        XCTAssertEqual(text.resolvedLineHeight, stored.resolvedLineHeight * 2, accuracy: 0.001)
+        let paragraph = try XCTUnwrap(text.attributedText.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
+        XCTAssertEqual(paragraph.minimumLineHeight, text.resolvedLineHeight, accuracy: 0.001)
+
+        text.setLineHeight(from: "125,2%")
+        XCTAssertEqual(text.typography.lineHeightPercent, 125.2)
+        text.setLineHeight(from: "24")
+        XCTAssertNil(text.typography.lineHeightPercent)
+        XCTAssertEqual(text.resolvedLineHeight, 24)
+        text.setLineHeight(from: "Auto")
+        XCTAssertEqual(text.resolvedLineHeight, 0)
+        XCTAssertEqual(text.lineHeightLabel, "Auto")
+    }
+
     @MainActor func testNumericDraggingAccumulatesWholeUnitsAndReversesAtLimit() throws {
         let handle = NumericDrag.Handle()
         handle.value = 97.25

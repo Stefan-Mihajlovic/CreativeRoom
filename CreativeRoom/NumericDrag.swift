@@ -6,9 +6,10 @@ struct NumericDrag: NSViewRepresentable {
     @Environment(\.roomUndo) private var documentUndo
     var value: Double
     var range: ClosedRange<Double>? = nil
+    var step = 1.0
     var apply: (Double) -> Void
     func makeNSView(context: Context) -> Handle { Handle() }
-    func updateNSView(_ v: Handle, context: Context) { v.documentUndo = documentUndo; v.value = value; v.range = range; v.apply = apply }
+    func updateNSView(_ v: Handle, context: Context) { v.documentUndo = documentUndo; v.value = value; v.range = range; v.step = step; v.apply = apply }
     // Wrap only at an exposed edge. Adjacent displays form one continuous drag surface.
     static func wrapTarget(at point: CGPoint, delta: Double, screens: [CGRect]) -> CGPoint? {
         let row = screens.filter { $0.minY <= point.y && point.y < $0.maxY }.sorted { $0.minX < $1.minX }
@@ -29,6 +30,7 @@ struct NumericDrag: NSViewRepresentable {
     final class Handle: NSView {
         var range: ClosedRange<Double>?
         var value = 0.0
+        var step = 1.0
         var apply: (Double) -> Void = { _ in }
         private var lastPointer: CGPoint?
         private var accumulated = 0.0
@@ -43,7 +45,7 @@ struct NumericDrag: NSViewRepresentable {
 
         func beginDrag(at point: CGPoint) {
             lastPointer = point
-            accumulated = value.rounded()
+            accumulated = (value / step).rounded() * step
             lastApplied = value
         }
 
@@ -74,7 +76,8 @@ struct NumericDrag: NSViewRepresentable {
             if let range {
                 accumulated = min(range.upperBound, max(range.lowerBound, accumulated))
             }
-            let next = accumulated.rounded()
+            let rounded = (accumulated / step).rounded() * step
+            let next = range.map { min($0.upperBound, max($0.lowerBound, rounded)) } ?? rounded
             NSCursor.columnResize.set()
             if next != lastApplied {
                 if group == nil {

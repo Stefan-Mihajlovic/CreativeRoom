@@ -8,6 +8,7 @@ enum TextResizing: String, CaseIterable {
 struct TypeSettings: Codable, Equatable {
     var tracking = 0.0
     var lineHeight = 0.0
+    var lineHeightPercent: Double?
     var alignment: TextAlignmentChoice = .left
     var weight: Double?
     var verticalAlignment: VerticalTextAlignment?
@@ -49,11 +50,50 @@ enum TextAlignmentChoice: String, Codable, CaseIterable {
 extension Layer {
     var typography: TypeSettings { typeSettings ?? TypeSettings() }
 
+    var resolvedLineHeight: Double {
+        if let percent = typography.lineHeightPercent { return min(8192, fontSize * percent / 100) }
+        return typography.lineHeight
+    }
+
+    var lineHeightForDragging: Double {
+        if let percent = typography.lineHeightPercent { return percent }
+        let height = typography.lineHeight > 0 ? typography.lineHeight : NSLayoutManager().defaultLineHeight(for: font)
+        return height / fontSize * 100
+    }
+
+    var lineHeightLabel: String {
+        let format = FloatingPointFormatStyle<Double>.number.grouping(.never).precision(.fractionLength(0...2))
+        if let percent = typography.lineHeightPercent { return percent.formatted(format) + "%" }
+        return typography.lineHeight == 0 ? "Auto" : typography.lineHeight.formatted(format)
+    }
+
+    mutating func setLineHeight(from input: String) {
+        let raw = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        var settings = typography
+        if raw.isEmpty || raw.lowercased() == "auto" {
+            settings.lineHeight = 0
+            settings.lineHeightPercent = nil
+        } else {
+            let percent = raw.hasSuffix("%")
+            let number = (percent ? String(raw.dropLast()) : raw).trimmingCharacters(in: .whitespaces)
+            guard let value = Double(number.replacingOccurrences(of: ",", with: ".")), value.isFinite else { return }
+            if percent {
+                let bounded = min(819200 / fontSize, max(0.1, value))
+                settings.lineHeightPercent = bounded
+                settings.lineHeight = fontSize * bounded / 100
+            } else {
+                settings.lineHeightPercent = nil
+                settings.lineHeight = min(8192, max(0, value))
+            }
+        }
+        typeSettings = settings
+    }
+
     func textAttributes(scale: CGFloat = 1) -> [NSAttributedString.Key: Any] {
         let style = NSMutableParagraphStyle()
         style.alignment = typography.alignment.paragraph
-        style.minimumLineHeight = typography.lineHeight * scale
-        style.maximumLineHeight = typography.lineHeight * scale
+        style.minimumLineHeight = resolvedLineHeight * scale
+        style.maximumLineHeight = resolvedLineHeight * scale
         let scaledFont = scale == 1 ? font : NSFont(descriptor: font.fontDescriptor, size: fontSize * scale) ?? font
         return [.font: scaledFont, .foregroundColor: NSColor(hex: fill), .kern: typography.tracking * scale,
                 .paragraphStyle: style]
@@ -139,9 +179,9 @@ struct TypefaceInspector: View {
             metric("Size", value: layer.fontSize, range: 1...2048) { value in apply { $0.fontSize = value } }
             metric("Letter spacing", value: layer.typography.tracking, range: -100...1000) { set(\.tracking, $0) }
             if !charactersOnly {
-                StringField(label: "Line height", value: layer.typography.lineHeight == 0 ? "Auto" : layer.typography.lineHeight.formatted()) { raw in
-                    if raw.isEmpty || raw.lowercased() == "auto" { set(\.lineHeight, 0) }
-                    else if let value = try? Double(raw, format: .number), value.isFinite { set(\.lineHeight, min(8192, max(0, value))) }
+                StringField(label: "Line height", value: layer.lineHeightLabel, scrubValue: layer.lineHeightForDragging,
+                            scrubRange: 0.1...max(0.1, 819200 / layer.fontSize), scrubStep: 0.1, scrubSuffix: "%") { raw in
+                    apply { $0.setLineHeight(from: raw) }
                 }
                 .modifier(VariableAccessory(number: .lineHeight))
                 HStack(spacing: 8) {

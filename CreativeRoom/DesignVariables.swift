@@ -88,7 +88,7 @@ enum NumberProperty: String, CaseIterable {
         case .bottomLeftRadius: layer.resolvedCorners.bottomLeft
         case .fontSize: layer.fontSize
         case .tracking: layer.typography.tracking
-        case .lineHeight: layer.typography.lineHeight
+        case .lineHeight: layer.resolvedLineHeight
         case .sides: layer.sides.map(Double.init)
         case .columns: layer.stack?.columns.map(Double.init)
         case .rows: layer.stack?.rows.map(Double.init)
@@ -131,7 +131,12 @@ enum NumberProperty: String, CaseIterable {
         case .fontSize: layer.fontSize = n; layer.textRuns = nil; layer.fitEditedText()
         case .tracking, .lineHeight:
             var type = layer.typography
-            if self == .tracking { type.tracking = n } else { type.lineHeight = n }
+            if self == .tracking {
+                type.tracking = n
+            } else {
+                type.lineHeight = n
+                type.lineHeightPercent = nil
+            }
             layer.typeSettings = type; layer.fitEditedText()
         case .columns: layer.stack?.columns = Int(n.rounded())
         case .rows: layer.stack?.rows = Int(n.rounded())
