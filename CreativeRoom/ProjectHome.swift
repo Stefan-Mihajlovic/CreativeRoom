@@ -271,7 +271,7 @@ enum LibraryLocation: Equatable {
     case all, favorites, templates, slides, vector, settings, project(URL)
 
     var workspace: DesignWorkspace? {
-        switch self { case .slides: .slides; case .vector: .vector; case .all: .design; default: nil }
+        switch self { case .slides: .slides; case .vector: .vector; default: nil }
     }
     var creationTitle: String {
         switch self { case .slides: "New slide deck"; case .vector: "New vector artwork"; default: "New design" }
@@ -550,7 +550,11 @@ struct ProjectHome: View {
                                 if selected == .templates {
                                     Button("Use template") { activateCard(url) }.buttonStyle(.link).font(.caption)
                                 } else {
-                                    Text(url.deletingLastPathComponent().lastPathComponent).font(.caption).foregroundStyle(.secondary)
+                                    HStack(spacing: 6) {
+                                        if let kind = workspaces[url] { WorkspaceTypeLabel(kind: kind) }
+                                        Text(url.deletingLastPathComponent().lastPathComponent)
+                                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    }
                                 }
                             }
                             .contentShape(Rectangle())

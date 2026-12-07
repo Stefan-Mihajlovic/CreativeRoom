@@ -62,6 +62,7 @@ extension Layer {
 
 struct TypefaceInspector: View {
     let layer: Layer
+    var charactersOnly = false
     let apply: ((inout Layer) -> Void) -> Void
     @State private var browsing = false
 
@@ -137,30 +138,32 @@ struct TypefaceInspector: View {
             }
             metric("Size", value: layer.fontSize, range: 1...2048) { value in apply { $0.fontSize = value } }
             metric("Letter spacing", value: layer.typography.tracking, range: -100...1000) { set(\.tracking, $0) }
-            StringField(label: "Line height", value: layer.typography.lineHeight == 0 ? "Auto" : layer.typography.lineHeight.formatted()) { raw in
-                if raw.isEmpty || raw.lowercased() == "auto" { set(\.lineHeight, 0) }
-                else if let value = try? Double(raw, format: .number), value.isFinite { set(\.lineHeight, min(8192, max(0, value.rounded()))) }
-            }
-            .modifier(VariableAccessory(number: .lineHeight))
-            HStack(spacing: 8) {
-                Picker("Alignment", selection: Binding(get: { layer.typography.alignment }, set: { set(\.alignment, $0) })) {
-                    ForEach(TextAlignmentChoice.allCases, id: \.self) { item in
-                        Image(systemName: item == .justified ? "text.justify" : "text.align" + item.rawValue)
-                            .accessibilityLabel(item.rawValue.capitalized).tag(item)
-                    }
-                }.pickerStyle(.segmented).labelsHidden()
-                Picker("Vertical alignment", selection: Binding(get: { layer.typography.resolvedVerticalAlignment },
-                                                                set: { set(\.verticalAlignment, $0) })) {
-                    ForEach(VerticalTextAlignment.allCases, id: \.self) { item in
-                        Image(systemName: item.symbol).accessibilityLabel(item.rawValue.capitalized)
-                            .help("Align text " + item.rawValue).tag(item)
-                    }
-                }.pickerStyle(.segmented).labelsHidden()
-            }
-            Picker("Resizing", selection: Binding(get: { layer.textResizing }, set: { mode in
-                apply { $0.textResizing = mode; $0.fitEditedText() }
-            })) {
-                ForEach(TextResizing.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            if !charactersOnly {
+                StringField(label: "Line height", value: layer.typography.lineHeight == 0 ? "Auto" : layer.typography.lineHeight.formatted()) { raw in
+                    if raw.isEmpty || raw.lowercased() == "auto" { set(\.lineHeight, 0) }
+                    else if let value = try? Double(raw, format: .number), value.isFinite { set(\.lineHeight, min(8192, max(0, value))) }
+                }
+                .modifier(VariableAccessory(number: .lineHeight))
+                HStack(spacing: 8) {
+                    Picker("Alignment", selection: Binding(get: { layer.typography.alignment }, set: { set(\.alignment, $0) })) {
+                        ForEach(TextAlignmentChoice.allCases, id: \.self) { item in
+                            Image(systemName: item == .justified ? "text.justify" : "text.align" + item.rawValue)
+                                .accessibilityLabel(item.rawValue.capitalized).tag(item)
+                        }
+                    }.pickerStyle(.segmented).labelsHidden()
+                    Picker("Vertical alignment", selection: Binding(get: { layer.typography.resolvedVerticalAlignment },
+                                                                    set: { set(\.verticalAlignment, $0) })) {
+                        ForEach(VerticalTextAlignment.allCases, id: \.self) { item in
+                            Image(systemName: item.symbol).accessibilityLabel(item.rawValue.capitalized)
+                                .help("Align text " + item.rawValue).tag(item)
+                        }
+                    }.pickerStyle(.segmented).labelsHidden()
+                }
+                Picker("Resizing", selection: Binding(get: { layer.textResizing }, set: { mode in
+                    apply { $0.textResizing = mode; $0.fitEditedText() }
+                })) {
+                    ForEach(TextResizing.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
             }
         }
     }
@@ -168,7 +171,7 @@ struct TypefaceInspector: View {
     private func metric(_ title: String, value: Double, range: ClosedRange<Double>, change: @escaping (Double) -> Void) -> some View {
         StringField(label: title, value: value.formatted(.number.grouping(.never).precision(.fractionLength(0...2))),scrubValue:value, scrubRange:range) { input in
             if let number = try? Double(input, format: .number), number.isFinite {
-                change(min(range.upperBound, max(range.lowerBound, number.rounded())))
+                change(min(range.upperBound, max(range.lowerBound, number)))
             }
         }.modifier(VariableAccessory(number: title == "Size" ? .fontSize : title == "Letter spacing" ? .tracking : nil))
     }

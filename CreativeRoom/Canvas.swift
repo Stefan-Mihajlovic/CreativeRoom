@@ -39,7 +39,7 @@ struct CanvasLabelEdges {
 }
 
 enum CanvasCommand: String {
-    case copy = "Copy", paste = "Paste here", replace = "Paste to replace", duplicate = "Duplicate", remove = "Delete"
+    case copy = "Copy", paste = "Paste", pasteHere = "Paste here", pasteOver = "Paste over selection", replace = "Paste to replace", duplicate = "Duplicate", remove = "Delete"
     case group = "Group selection", frame = "Frame selection", ungroup = "Ungroup"
     case layout = "Add auto layout", component = "Create component"
     case front = "Bring to front", back = "Send to back", panels = "Show / hide panels"
@@ -90,6 +90,7 @@ struct DesignCanvas: NSViewRepresentable {
 
     var outlineView = false
     var animationPreview: SlideAnimationPreview?
+    var textSelectionChanged: (CanvasTextSelection?) -> Void = { _ in }
     var onCanvasReady: ((DrawingView) -> Void)? = nil
 
     func makeNSView(context: Context) -> DrawingView {
@@ -105,6 +106,7 @@ struct DesignCanvas: NSViewRepresentable {
     }
     func updateNSView(_ view: DrawingView, context: Context) {
         onCanvasReady?(view)
+        view.textSelectionChanged = textSelectionChanged
         view.theme = theme
         let firstLayout = view.lastFit == nil
         let selectionChanged = view.selection != selection
@@ -327,7 +329,7 @@ final class DrawingView: NSView {
     private func refreshPeerDraft() {
         let base = preview ?? board
         let next = liveRoom?.preview(on:base)
-        guard next != nil || peerBoard != nil else { return }
+        guard next != peerBoard else { return }
         peerBoard = next; peerScene = next?.scene
         needsDisplay = true; pointerOverlay.needsDisplay = true
     }
@@ -417,9 +419,11 @@ final class DrawingView: NSView {
     var clearPaintRows: () -> Void = {}
     var smartMarked = Set<UUID>()
     var mark: (Set<UUID>) -> Void = { _ in }
+    private var previousPaste: (page: UUID, changeCount: Int, targets: Set<UUID>)?
     var selection: Set<UUID> = [] {
         didSet {
             if selection != oldValue {
+                previousPaste = nil
                 smartMarked = []
                 liveRoom?.select(selection, page:board.id)
                 matchingCache = nil
@@ -500,6 +504,7 @@ final class DrawingView: NSView {
     var nameField: NameField?
     private var nameID: UUID?
 
+    var textSelectionChanged: (CanvasTextSelection?) -> Void = { _ in }
     private var editingID: UUID? { didSet { surfaceRevision &+= 1; effectsCache.rasters.removeAllObjects() } }
     private var vectorID: UUID?
     private var selectedEdge: EditableVector.Index?
@@ -1242,13 +1247,19 @@ final class DrawingView: NSView {
         hoverOverlay.update(item: item, origin: origin, scale: scale, accent: accent, appearance: effectiveAppearance)
     }
     override func draw(_ dirtyRect: NSRect) {
-        if let gpu = gpuCanvas, window != nil, preview == nil, peerBoard == nil, animation == nil,
+        if let gpu = gpuCanvas, window != nil, inlineText == nil, preview == nil, peerBoard == nil, animation == nil,
            crop == nil, !outlineView, !liveScene.hasPlayingVideo,
            !board.layers.contains(where: { $0.effects?.contains(where: { $0.enabled && $0.kind == .shader }) == true }) {
-            let ready = gpu.update(board: board, graph: liveScene, revision: surfaceRevision, excluding: editingID,
+            var ready = gpu.update(board: board, graph: liveScene, revision: surfaceRevision, excluding: editingID,
                                    background: canvasBackground, origin: origin, scale: scale,
                                    backingScale: window?.backingScaleFactor ?? 2, appearance: effectiveAppearance)
-            let switched = gpu.isHidden == ready
+            let wasHidden = gpu.isHidden
+            if ready && (wasHidden || gpu.presentedRevision != surfaceRevision) {
+                gpu.isHidden = false
+                gpu.draw()
+                ready = gpu.presentedRevision == surfaceRevision
+            }
+            let switched = wasHidden == ready
             gpu.isHidden = !ready; artworkOverlay?.isHidden = !ready; hoverOverlay?.isHidden = !ready
             if ready {
                 bounds.clip()
@@ -1682,6 +1693,7 @@ final class DrawingView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        textSelectionChanged(nil)
         let screen = convert(event.locationInWindow,from:nil)
         if showRulers, !inspecting, liveRoom?.commentOnly != true, !spacePan {
             let p = world(screen)
@@ -2013,8 +2025,10 @@ final class DrawingView: NSView {
             }
             for i in art.layers.indices where moving.contains(art.layers[i].id) {
                 let t = liveScene.byID[art.layers[i].id]?.parentToPage.inverted() ?? .identity
-                art.layers[i].x += t.a*delta.x + t.c*delta.y
-                art.layers[i].y += t.b*delta.x + t.d*delta.y
+                let localX = t.a*delta.x + t.c*delta.y
+                let localY = t.b*delta.x + t.d*delta.y
+                if abs(localX) > 1e-8 { art.layers[i].x = (art.layers[i].x + localX).rounded() }
+                if abs(localY) > 1e-8 { art.layers[i].y = (art.layers[i].y + localY).rounded() }
             }
             preview = art
         case .resize(let handle):
@@ -2022,8 +2036,8 @@ final class DrawingView: NSView {
             if selection.count > 1 || tool == .scale {
                 let targets = tool == .scale || smartMarked.isEmpty ? selection : smartMarked
                 let box = graph.bounds(of: targets)
-                let result = handle.resolve(box, delta: CGPoint(x:dx,y:dy), targets: [], scale: scale, proportional: tool == .scale || event.modifierFlags.contains(.shift), fromCenter: event.modifierFlags.contains(.option), canvasGuides: event.modifierFlags.contains(.control) ? [] : (art.guides ?? []))
-                art.resizeSelection(targets, from: box, to: result.rect, scaleContents: tool == .scale)
+                let result = handle.resolve(box, delta: CGPoint(x:dx,y:dy), targets: [], scale: scale, proportional: tool == .scale || event.modifierFlags.contains(.shift), fromCenter: event.modifierFlags.contains(.option), wholePixels: true, canvasGuides: event.modifierFlags.contains(.control) ? [] : (art.guides ?? []))
+                art.resizeSelection(targets, from: box, to: result.rect, scaleContents: tool == .scale, wholePixels: true)
                 if targets != selection, let smart = SmartSelection(selection,scene:graph) { smart.reflow(&art) }
                 preview = art
                 break
@@ -2035,7 +2049,7 @@ final class DrawingView: NSView {
             let targets = event.modifierFlags.contains(.control) || abs(item.pageAngle) > 1e-6 ? [] : graph.snapTargets(for: [id], parent: parent)
             let result = handle.resolve(item.rect, delta: CGPoint(x: t.a*dx+t.c*dy, y: t.b*dx+t.d*dy), targets: targets, scale: scale,
                                         proportional: event.modifierFlags.contains(.shift),
-                                        fromCenter: event.modifierFlags.contains(.option), canvasGuides: event.modifierFlags.contains(.control) || abs(item.pageAngle) > 1e-6 ? [] : (art.guides ?? []).map { guide in
+                                        fromCenter: event.modifierFlags.contains(.option), wholePixels: true, canvasGuides: event.modifierFlags.contains(.control) || abs(item.pageAngle) > 1e-6 ? [] : (art.guides ?? []).map { guide in
                                             var local = guide
                                             let point = CGPoint(x:guide.horizontal ? 0 : guide.position,y:guide.horizontal ? guide.position : 0).applying(t)
                                             local.position = guide.horizontal ? point.y : point.x
@@ -2046,6 +2060,8 @@ final class DrawingView: NSView {
             let cx = rect.midX-item.rect.midX, cy = rect.midY-item.rect.midY, turn = item.layer.turn
             art.layers[i].x += turn.a*cx + turn.c*cy + (item.rect.width-rect.width)/2
             art.layers[i].y += turn.b*cx + turn.d*cy + (item.rect.height-rect.height)/2
+            if art.layers[i].x != item.layer.x { art.layers[i].x.round() }
+            if art.layers[i].y != item.layer.y { art.layers[i].y.round() }
             if rect.width != item.rect.width {
                 art.layers[i].width = rect.width
                 art.layers[i].widthMode = .fixed
@@ -2060,10 +2076,14 @@ final class DrawingView: NSView {
                 let sx = rect.width / item.rect.width
                 let sy = rect.height / item.rect.height
                 for child in art.layers.indices where descendants.contains(art.layers[child].id) {
-                    art.layers[child].x *= sx
-                    art.layers[child].y *= sy
-                    art.layers[child].width *= sx
-                    art.layers[child].height *= sy
+                    if sx != 1 {
+                        art.layers[child].x = (art.layers[child].x * sx).rounded()
+                        art.layers[child].width = max(1, (art.layers[child].width * sx).rounded())
+                    }
+                    if sy != 1 {
+                        art.layers[child].y = (art.layers[child].y * sy).rounded()
+                        art.layers[child].height = max(1, (art.layers[child].height * sy).rounded())
+                    }
                 }
             }
             art.applyConstraints(from: board)
@@ -2101,10 +2121,17 @@ final class DrawingView: NSView {
             if kind == .pencil {
                 layer.points = ink.map { CGPoint(x: ($0.x-r.minX)/layer.width, y: ($0.y-r.minY)/layer.height) }
             }
-            art.place(layer, in: drawParent)
+            placeDrawnLayer(layer, in: &art)
             preview = art
         }
         needsDisplay = true
+    }
+
+    private func placeDrawnLayer(_ layer: Layer, in art: inout Artboard) {
+        art.place(layer, in: drawParent)
+        let index = art.layers.count - 1
+        art.layers[index].x.round()
+        art.layers[index].y.round()
     }
 
     private func makeLayer(_ kind: ShapeKind, _ rect: CGRect) -> Layer {
@@ -2114,7 +2141,7 @@ final class DrawingView: NSView {
         let textColor = luminance < 0.5 ? "FFFFFF" : "25223B"
         let count = board.layers.filter { $0.kind == kind }.count + 1
         var layer = Layer(id: draftID, kind: kind, name: "\(kind.rawValue.capitalized) \(count)",
-                     x: rect.minX, y: rect.minY, width: max(1,rect.width), height: max(1,rect.height),
+                     x: rect.minX.rounded(), y: rect.minY.rounded(), width: max(1,rect.width.rounded()), height: max(1,rect.height.rounded()),
                      fill: kind == .frame ? "FFFFFF" : kind == .text ? textColor : "8058F5", strokeWidth: kind == .pencil ? 5 : 0)
         if kind == .text { layer.text = "" }
         if kind == .line || kind == .arrow {
@@ -2182,7 +2209,7 @@ final class DrawingView: NSView {
                     layer.points = [.zero, CGPoint(x: 0.1, y: 0.1)]
                 }
                 if kind == .text { layer.autoWidth = true; layer.sizeToText() }
-                art.place(layer, in: drawParent)
+                placeDrawnLayer(layer, in: &art)
                 preview = art
             }
             if var preview {
@@ -2201,6 +2228,10 @@ final class DrawingView: NSView {
                 let graph = preview.scene
                 let target = graph.frame(at:point,excluding:moving)
                 preview.reparent(moving,to:target)
+                for i in preview.layers.indices where moving.contains(preview.layers[i].id) && graph.byID[preview.layers[i].id]?.layer.parentID != target {
+                    preview.layers[i].x.round()
+                    preview.layers[i].y.round()
+                }
                 if let target, let flow = graph.byID[target]?.layer.stack {
                     let candidates = (graph.children[target] ?? []).filter { !moving.contains($0.id) && $0.absolutePosition != true && $0.visible }
                     let before = candidates.first { layer in
@@ -2217,7 +2248,7 @@ final class DrawingView: NSView {
                     preview.layers.insert(contentsOf:items,at:position)
                 }
             }
-            if let merged = mergingSharedPreview(preview) { commit(merged) }
+            if let merged = mergingSharedPreview(preview) { board = merged; commit(merged) }
         }
         if let result = builderResult { choose([result]) }
         else if let preview, let vectorID, !preview.layers.contains(where: { $0.id == vectorID }) {
@@ -2402,8 +2433,9 @@ final class DrawingView: NSView {
             add(.tidy, enabled: selection.count > 1)
             for action in [CanvasCommand.sameType, .sameFill, .sameStroke, .sameEffects, .sameText, .sameFont, .sameInstance] { add(action) }
         }
-        add(.paste, enabled: NSPasteboard.general.availableType(from: [Self.pasteType, CopiedPaint.type] + FigmaClipboard.externalTypes) != nil)
+        add(.pasteHere, enabled: NSPasteboard.general.availableType(from: [Self.pasteType, CopiedPaint.type] + FigmaClipboard.externalTypes) != nil)
         if !selection.isEmpty {
+            add(.pasteOver, enabled: Self.hasLayerClipboard)
             add(.replace, enabled: Self.hasLayerClipboard && selection.contains { scene.byID[$0]?.locked == false })
             menu.addItem(.separator())
             add(.frame)
@@ -2433,7 +2465,8 @@ final class DrawingView: NSView {
         guard let value = sender.representedObject as? String, let action = CanvasCommand(rawValue: value) else { return }
         switch action {
         case .copy: copy(sender)
-        case .paste: pasteLayers(at: menuLocation)
+        case .pasteHere: pasteLayers(.here(menuLocation))
+        case .pasteOver: pasteLayers(.overSelection)
         case .rename:
             if let id = selection.first, let item = liveScene.byID[id], item.depth == 0 && item.layer.kind == .frame {
                 startRename(item)
@@ -2447,6 +2480,13 @@ final class DrawingView: NSView {
 
     private static let sourceType = NSPasteboard.PasteboardType("studio.creativeroom.source-document")
 
+    private static let placementType = NSPasteboard.PasteboardType("studio.creativeroom.layer-placement")
+    struct LayerClipboard {
+        let layers: [Layer]
+        let foreign: Bool
+        let source: LayerPasteSource?
+    }
+
     @objc func copy(_ sender: Any?) {
         if let rows = paintRows, selection.contains(rows.layerID), let layer = liveScene.byID[rows.layerID]?.layer {
             let paints = rows.source == .fill ? layer.fillStack : layer.strokeStack.map(\.paint)
@@ -2456,38 +2496,46 @@ final class DrawingView: NSView {
                 return
             }
         }
-        Self.copyLayers(liveScene.branchCopies(selection), source: documentSession)
+        Self.copyLayers(selection, from: liveScene, page: board.id, session: documentSession)
     }
 
-    static func copyLayers(_ layers: [Layer], source: UUID) {
-        guard !layers.isEmpty, let data = try? JSONEncoder().encode(layers) else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setData(data, forType: Self.pasteType)
-        NSPasteboard.general.setString(source.uuidString, forType: Self.sourceType)
-        FigmaClipboard.write(layers, to: .general)
+    @discardableResult
+    static func copyLayers(_ selection: Set<UUID>, from scene: PageScene, page: UUID, session: UUID,
+                           to pasteboard: NSPasteboard = .general) -> Bool {
+        let layers = scene.branchCopies(selection)
+        let source = LayerPasteSource(scene: scene, selection: selection, page: page)
+        guard !layers.isEmpty, let data = try? JSONEncoder().encode(layers),
+              let geometry = try? JSONEncoder().encode(source) else { return false }
+        pasteboard.clearContents()
+        guard pasteboard.setData(data, forType: pasteType) else { return false }
+        pasteboard.setData(geometry, forType: placementType)
+        pasteboard.setString(session.uuidString, forType: sourceType)
+        FigmaClipboard.write(layers, to: pasteboard)
+        return true
     }
 
     static var hasLayerClipboard: Bool {
         NSPasteboard.general.availableType(from: [pasteType] + FigmaClipboard.externalTypes) != nil
     }
 
-    static func layerClipboard(session: UUID) throws -> ([Layer], Bool)? {
-        let pb = NSPasteboard.general
+    static func layerClipboard(session: UUID, from pb: NSPasteboard = .general) throws -> LayerClipboard? {
         if let data = pb.data(forType: pasteType) {
             let layers = try JSONDecoder().decode([Layer].self, from: data)
             guard Artboard.validLayers(layers) else { throw CocoaError(.fileReadCorruptFile) }
-            return (layers, pb.string(forType: sourceType).map { $0 != session.uuidString } ?? false)
+            let source = pb.data(forType: placementType).flatMap { try? JSONDecoder().decode(LayerPasteSource.self, from: $0) }
+            return LayerClipboard(layers: layers, foreign: pb.string(forType: sourceType).map { $0 != session.uuidString } ?? false, source: source)
         }
-        return try FigmaClipboard.read(from: pb).map { ($0, true) }
+        return try FigmaClipboard.read(from: pb).map { LayerClipboard(layers: $0, foreign: true, source: nil) }
     }
 
     @objc func paste(_ sender: Any?) {
-        pasteLayers(at: nil)
+        pasteLayers(.normal)
     }
 
-    private func pasteLayers(at point: CGPoint?) {
+    func pasteLayers(_ mode: LayerPasteMode, from pasteboard: NSPasteboard = .general) {
         guard !inspecting, liveRoom?.commentOnly != true else { return }
-        if let item = CopiedPaint.read() {
+        if let item = CopiedPaint.read(from: pasteboard) {
+            if case .overSelection = mode { return }
             var art = board
             let scene = liveScene
             for index in art.layers.indices where selection.contains(art.layers[index].id) &&
@@ -2506,14 +2554,14 @@ final class DrawingView: NSView {
             if art != board { commit(art) }
             return
         }
-        let incoming: [Layer], foreign: Bool
+        let clipboard: LayerClipboard
         do {
-            guard let payload = try Self.layerClipboard(session: documentSession) else { return }
-            (incoming, foreign) = payload
+            guard let payload = try Self.layerClipboard(session: documentSession, from: pasteboard) else { return }
+            clipboard = payload
         } catch {
             if let window {
                 let alert = NSAlert()
-                if MediaImport.fileURLs(on: .general).isEmpty {
+                if MediaImport.fileURLs(on: pasteboard).isEmpty {
                     alert.messageText = "This selection could not be imported"
                     alert.informativeText = "Use Copy as PNG in Figma to paste its appearance as an image."
                 } else {
@@ -2525,29 +2573,30 @@ final class DrawingView: NSView {
             return
         }
         var art = board
-        let item = selection.count == 1 ? selection.first.flatMap { art.scene.byID[$0]?.layer } : nil
-        var parent = item?.kind == .frame ? item?.id : item?.parentID
-        var layers = incoming
-        let roots = layers.indices.filter { layers[$0].parentID == nil }
-        let copiedBounds = roots.reduce(CGRect.null) { $0.union(layers[$1].rect) }
-        guard !copiedBounds.isNull else { return }
-        var destination = point
-        if let point { parent = art.scene.frame(at: point) }
-        else if foreign {
-            let target = parent.flatMap { art.scene.byID[$0]?.rect }
-            let center = target.map { CGPoint(x: $0.midX, y: $0.midY) } ?? world(CGPoint(x: bounds.midX, y: bounds.midY))
-            destination = CGPoint(x: center.x-copiedBounds.width/2, y: center.y-copiedBounds.height/2)
+        let view = CGRect(x: bounds.minX + canvasInsets.left, y: bounds.minY,
+                          width: max(1, bounds.width - canvasInsets.left - canvasInsets.right), height: bounds.height)
+        let visible = box(world(view.origin), world(CGPoint(x: view.maxX, y: view.maxY)))
+        var targets = selection
+        if case .normal = mode, let previousPaste, previousPaste.page == board.id,
+           previousPaste.changeCount == pasteboard.changeCount {
+            targets = previousPaste.targets
         }
-        if let destination {
-            for i in roots {
-                layers[i].x += destination.x - copiedBounds.minX
-                layers[i].y += destination.y - copiedBounds.minY
-            }
-        }
-        let ids = art.insertCopies(layers, in: parent, offset: destination == nil ? 12 : 0, importing: foreign)
+        let ids = art.pasteLayers(clipboard.layers, source: clipboard.source, importing: clipboard.foreign,
+                                  selection: targets, viewport: visible, mode: mode)
         guard !ids.isEmpty else { return }
         commit(art)
         choose(ids)
+        if case .normal = mode { previousPaste = (board.id, pasteboard.changeCount, targets) }
+        let pasted = art.scene.bounds(of: ids)
+        guard !pasted.isEmpty, !visible.contains(pasted) else { return }
+        let factor = min(1, visible.width / max(1, pasted.width), visible.height / max(1, pasted.height))
+        if factor < 1 { adjustZoom(factor * 0.94, at: CGPoint(x: view.midX, y: view.midY)) }
+        let current = box(world(view.origin), world(CGPoint(x: view.maxX, y: view.maxY)))
+        offset.x += (max(0, current.minX - pasted.minX) - max(0, pasted.maxX - current.maxX)) * scale
+        offset.y += (max(0, current.minY - pasted.minY) - max(0, pasted.maxY - current.maxY)) * scale
+        positionEditors()
+        rememberViewport()
+        needsDisplay = true
     }
 
     @objc override func selectAll(_ sender: Any?) {
@@ -2691,6 +2740,12 @@ final class DrawingView: NSView {
         field.typingAttributes = attributes
         field.defaultParagraphStyle = attributes[.paragraphStyle] as? NSParagraphStyle
         field.alignment = item.layer.typography.alignment.paragraph
+        field.delegate = field
+        field.selectionChanged = { [weak self, weak field] in
+            guard let self, let field, field.window?.firstResponder === field else { return }
+            let range = field.selectedRange()
+            self.textSelectionChanged(range.length > 0 ? CanvasTextSelection(layerID: id, source: field.string, range: range) : nil)
+        }
         field.onEdit = { [weak self,weak field] in
             guard let self, let field, let i = self.board.layers.firstIndex(where: { $0.id == id }) else { return }
             var page = self.board
@@ -2702,6 +2757,7 @@ final class DrawingView: NSView {
             self.needsDisplay = true
             self.commit(page)
         }
+        field.endSelection = { [weak self] in self?.textSelectionChanged(nil) }
         field.finish = { [weak self,weak field] in
             guard let self, let field else { return }
             field.finish = nil
@@ -2724,12 +2780,12 @@ final class DrawingView: NSView {
         addSubview(host)
         positionEditors()
         window?.makeFirstResponder(field)
-        if let click {
+        if let click, click.clickCount < 2 {
             let point = field.convert(click.locationInWindow, from: nil)
             let index = field.characterIndexForInsertion(at: point)
             if index != NSNotFound {
                 let caret = NSRange(location: index, length: 0)
-                field.setSelectedRange(click.clickCount == 2 ? field.selectionRange(forProposedRange: caret, granularity: .selectByWord) : caret)
+                field.setSelectedRange(caret)
             }
         } else { field.selectAll(nil) }
     }
@@ -2823,7 +2879,10 @@ private final class TextHost: NSView {
     override var isFlipped: Bool { true }
 }
 
-private final class CanvasTextView: NSTextView {
+final class CanvasTextView: NSTextView, NSTextViewDelegate {
+    var selectionChanged: (() -> Void)?
+    func textViewDidChangeSelection(_ notification: Notification) { selectionChanged?() }
+    var endSelection: (() -> Void)?
     var lineOffset: CGFloat = 0 {
         didSet {
             if oldValue != lineOffset { invalidateTextContainerOrigin(); needsDisplay = true }
@@ -2837,6 +2896,10 @@ private final class CanvasTextView: NSTextView {
     override var undoManager: UndoManager? { typingUndo }
     var finish: (() -> Void)?
     var onEdit: (() -> Void)?
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 { selectAll(nil) }
+        else { super.mouseDown(with: event) }
+    }
     override func didChangeText() {
         super.didChangeText()
         onEdit?()
@@ -2850,6 +2913,7 @@ private final class CanvasTextView: NSTextView {
         if !hasMarkedText(), event.keyCode == 53 || (event.keyCode == 36 && event.modifierFlags.contains(.command)) {
             let canvas = superview?.superview
             let host = window
+            endSelection?()
             // Escape finishes text editing, as does clicking outside the field.
             finish?()
             host?.makeFirstResponder(canvas)

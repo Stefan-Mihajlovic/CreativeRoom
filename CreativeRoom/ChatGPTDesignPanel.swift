@@ -354,7 +354,7 @@ struct ChatGPTDesignPanel: View {
                     providerCard(item.name, item.connection, item.icon, item.id)
                 }
             } else if provider == "antigravity" {
-                DesignProviderSettings(provider: provider, loadsStatus: false) { choosing = false; refresh += 1 }
+                DesignProviderSettings(provider: provider) { choosing = false; refresh += 1 }
             } else if let external {
                 Text(external.endpoint.absoluteString).font(.caption).foregroundStyle(.secondary)
                 if external.local { TextField("Server port", text: $portInput) }
@@ -505,9 +505,14 @@ struct ChatGPTDesignPanel: View {
                 let snapshot = try target(), context = try snapshot.context()
                 let sendImages = UserDefaults.standard.object(forKey: "designImages-" + provider) as? Bool ?? true
                 let preview = external != nil && !sendImages ? [] : try snapshot.visualContext()
-                let attachments = try await Task.detached(priority: .userInitiated) {
+                let preparation = Task.detached(priority: .userInitiated) {
                     try DesignChatAttachment.parts(files)
-                }.value
+                }
+                let attachments = try await withTaskCancellationHandler {
+                    try await preparation.value
+                } onCancel: {
+                    preparation.cancel()
+                }
                 let references = preview + attachments
                 try Task.checkCancellation()
                 @MainActor func generate(_ instruction: String) async throws -> AssistantEdits {

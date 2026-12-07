@@ -5,6 +5,7 @@ import SwiftUI
 struct CreativeRoomApp: App {
     init() {
         NSWindow.allowsAutomaticWindowTabbing = false
+        InputClickSelection.install()
         FontLibrary.restore()
         ApplicationUpdates.shared.controller.startUpdater()
     }
@@ -27,6 +28,60 @@ struct CreativeRoomApp: App {
                  CheckForUpdatesButton(controller: ApplicationUpdates.shared.controller)
              }
          }
+    }
+}
+
+/// Handle the click that starts editing before AppKit places the insertion point.
+@MainActor
+private enum InputClickSelection {
+    private static var monitor: Any?
+
+    static func install() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
+            focusInput(at: event) ? nil : event
+        }
+    }
+
+    private static func focusInput(at click: NSEvent) -> Bool {
+        guard click.clickCount == 1, click.modifierFlags.intersection([.shift, .option, .command, .control]).isEmpty,
+              let window = click.window, !(window is NSSavePanel), let root = window.contentView else { return false }
+        let point = click.locationInWindow
+        var hit = root.hitTest(root.superview?.convert(point, from: nil) ?? point)
+        while let view = hit {
+            if let editor = view as? NSTextView {
+                guard !(editor is CanvasTextView), editor.isEditable, !editor.hasMarkedText() else { return false }
+                if window.firstResponder === editor {
+                    positionCaret(in: editor, at: point)
+                    return false
+                }
+                window.makeKey()
+                guard window.makeFirstResponder(editor) else { return false }
+                editor.selectAll(nil)
+                return true
+            }
+            if let field = view as? NSTextField {
+                guard field.isEnabled, field.isEditable else { return false }
+                if let editor = field.currentEditor() as? NSTextView, window.firstResponder === editor {
+                    positionCaret(in: editor, at: point)
+                    return false
+                }
+                window.makeKey()
+                field.selectText(nil)
+                return field.currentEditor() != nil
+            }
+            if view is NSControl { return false }
+            hit = view.superview
+        }
+        return false
+    }
+
+    private static func positionCaret(in editor: NSTextView, at point: NSPoint) {
+        guard editor.selectedRange().length > 0, !editor.hasMarkedText() else { return }
+        // Clicking selected text can begin AppKit’s text-drag tracking. Collapse the
+        // selection at the hit-tested glyph, then let the editor handle the gesture.
+        let index = editor.characterIndexForInsertion(at: editor.convert(point, from: nil))
+        editor.setSelectedRange(NSRange(location: index, length: 0))
     }
 }
 
@@ -194,6 +249,8 @@ struct RoomCommands: Commands {
                 .disabled(historyManager(redo: true) == nil)
         }
         CommandGroup(after: .pasteboard) {
+            Button("Paste over selection") { actions?.run(.pasteOver) }.keyboardShortcut("v", modifiers: [.command, .shift])
+                .disabled(actions == nil || NSApp.keyWindow?.firstResponder is NSTextView)
             Button("Paste to replace") { actions?.run(.replace) }.keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(actions?.hasSelection != true)
         }

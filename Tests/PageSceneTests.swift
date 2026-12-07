@@ -318,3 +318,116 @@ extension PageSceneTests {
         XCTAssertEqual(saved.version,16)
     }
 }
+
+extension PageSceneTests {
+    private var pasteViewport: CGRect { CGRect(x: -400, y: -400, width: 1600, height: 1200) }
+
+    @MainActor func testClipboardPlacementSurvivesCrossDocumentAndIndependentAxisFallback() throws {
+        let sourceFrame = Layer(kind: .frame, name: "Original", x: 1700, y: -400, width: 350, height: 300)
+        let star = Layer(kind: .star, name: "Star", x: 24, y: 213, width: 16, height: 24, parentID: sourceFrame.id)
+        let original = Artboard(layers: [sourceFrame, star])
+        let pb = NSPasteboard.withUniqueName()
+        defer { pb.releaseGlobally() }
+        let session = UUID()
+        XCTAssertTrue(DrawingView.copyLayers([star.id], from: original.scene, page: original.id, session: session, to: pb))
+        let clipboard = try XCTUnwrap(DrawingView.layerClipboard(session: UUID(), from: pb))
+        XCTAssertTrue(clipboard.foreign)
+        for (width, height, x, y) in [(400,300,24,213), (200,100,24,38), (32,100,8,38), (32,300,8,213)] {
+            let destination = Layer(kind: .frame, name: "Destination", x: -50, y: 80, width: Double(width), height: Double(height))
+            var page = Artboard(layers: [destination])
+            let ids = page.pasteLayers(clipboard.layers, source: clipboard.source, importing: true, selection: [destination.id],
+                                       viewport: pasteViewport, mode: .normal)
+            let pasted = try XCTUnwrap(page.layers.first { ids.contains($0.id) })
+            XCTAssertEqual(pasted.parentID, destination.id)
+            XCTAssertEqual(pasted.rect.origin, CGPoint(x: x, y: y))
+        }
+    }
+
+    func testClippedOverflowAndRotatedNestedFrameKeepLocalPose() throws {
+        var source = frame
+        source.setAngle(37)
+        let icon = Layer(kind: .ellipse, name: "Overflow", x: -32, y: 12, width: 20, height: 16,
+                         rotation: 12, parentID: source.id)
+        var destination = Layer(kind: .frame, name: "Nested", x: 150, y: 48, width: 100, height: 100, parentID: source.id)
+        destination.setAngle(-61)
+        for clipped in [false, true] {
+            destination.clipsContent = clipped
+            var page = Artboard(layers: [source, icon, destination])
+            let graph = page.scene
+            let ids = page.pasteLayers(graph.branchCopies([icon.id]), source: .init(scene: graph, selection: [icon.id], page: page.id),
+                                       importing: false, selection: [destination.id], viewport: pasteViewport, mode: .normal)
+            let pasted = try XCTUnwrap(page.layers.first { ids.contains($0.id) })
+            XCTAssertEqual(pasted.x, icon.x, accuracy: 0.000001)
+            XCTAssertEqual(pasted.y, icon.y, accuracy: 0.000001)
+            XCTAssertEqual(pasted.angle, icon.angle, accuracy: 0.000001)
+        }
+    }
+
+    func testMultiPasteCyclesSourceFramesAndKeepsSurplusTogether() throws {
+        let a = frame
+        let b = Layer(kind: .frame, name: "B", x: 240, y: 120, width: 200, height: 140)
+        let red = Layer(kind: .rectangle, name: "Red", x: 14, y: 18, width: 8, height: 8, parentID: a.id)
+        let yellow = Layer(kind: .rectangle, name: "Yellow", x: 30, y: 18, width: 8, height: 8, parentID: a.id)
+        let blue = Layer(kind: .rectangle, name: "Blue", x: 19, y: 22, width: 8, height: 8, parentID: b.id)
+        let original = Artboard(layers: [a, red, yellow, b, blue])
+        let roots: Set<UUID> = [red.id, yellow.id, blue.id]
+        let source = LayerPasteSource(scene: original.scene, selection: roots, page: original.id)
+        for count in [1, 2, 3, 4] {
+            let frames = (0..<count).map { i in Layer(kind: .frame, name: "Slide", x: Double(210*i), y: 0, width: 200, height: 140) }
+            var page = Artboard(layers: frames)
+            _ = page.pasteLayers(original.scene.branchCopies(roots), source: source, importing: true,
+                                 selection: Set(frames.map(\.id)), viewport: pasteViewport, mode: .normal)
+            for (index, target) in frames.enumerated() {
+                let children = page.scene.children[target.id] ?? []
+                XCTAssertEqual(children.map(\.name), count == 1 ? ["Red","Yellow","Blue"] : (index.isMultiple(of: 2) ? ["Red","Yellow"] : ["Blue"]))
+                if children.count >= 2 { XCTAssertEqual(children[1].x - children[0].x, 16) }
+            }
+            XCTAssertTrue(Artboard.validLayers(page.layers))
+        }
+    }
+
+    func testCursorOverSelectionAndAutoLayoutChooseDifferentParents() throws {
+        var stack = frame
+        stack.stack = StackLayout(axis: .horizontal, gap: 8, padding: 10)
+        let anchor = Layer(kind: .rectangle, name: "Anchor", x: 10, y: 10, width: 25, height: 20, parentID: stack.id)
+        let next = Layer(kind: .rectangle, name: "Next", x: 43, y: 10, width: 25, height: 20, parentID: stack.id)
+        let icon = Layer(kind: .ellipse, name: "Copy", x: 500, y: 8, width: 10, height: 10)
+        var page = Artboard(layers: [stack, anchor, next])
+        func paste(_ mode: LayerPasteMode, _ selection: Set<UUID>) throws -> Layer {
+            let ids = page.pasteLayers([icon], source: nil, importing: true, selection: selection, viewport: pasteViewport, mode: mode)
+            return try XCTUnwrap(page.layers.first { ids.contains($0.id) })
+        }
+        let child = try paste(.normal, [anchor.id])
+        XCTAssertEqual(page.scene.children[stack.id]?.map(\.id), [anchor.id, child.id, next.id])
+        XCTAssertEqual(child.x, 43)
+        let p = CGPoint(x: -50, y: 100)
+        let cursor = try paste(.here(p), [stack.id])
+        XCTAssertNil(cursor.parentID)
+        XCTAssertEqual(cursor.rect.origin, p)
+        let over = try paste(.overSelection, [stack.id])
+        XCTAssertNil(over.parentID)
+        XCTAssertEqual(over.rect.origin, stack.rect.origin)
+    }
+
+    func testDeselectPasteUsesOriginalParentWhileVisibleAndViewportWhenFar() throws {
+        let original = nestedPage(), label = original.layers[2]
+        let graph = original.scene
+        let source = LayerPasteSource(scene: graph, selection: [label.id], page: original.id)
+        for selected in [Set<UUID>(), Set([frame.id])] {
+            var page = original
+            let farView = CGRect(x: 10000, y: 9000, width: 500, height: 400)
+            let ids = page.pasteLayers(graph.branchCopies([label.id]), source: source, importing: false,
+                                       selection: selected, viewport: farView, mode: .normal)
+            let pasted = try XCTUnwrap(page.layers.first { ids.contains($0.id) })
+            XCTAssertNil(pasted.parentID)
+            XCTAssertEqual(pasted.rect.midX, farView.midX)
+            XCTAssertEqual(pasted.rect.midY, farView.midY)
+        }
+        var page = original
+        let ids = page.pasteLayers(graph.branchCopies([label.id]), source: source, importing: false,
+                                   selection: [], viewport: pasteViewport, mode: .normal)
+        let pasted = try XCTUnwrap(page.layers.first { ids.contains($0.id) })
+        XCTAssertEqual(pasted.parentID, label.parentID)
+        XCTAssertEqual(pasted.rect, label.rect)
+    }
+}

@@ -397,7 +397,7 @@ private struct InlineHexField: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeNSView(context: Context) -> NSTextField {
-        let field = HexTextField()
+        let field = NSTextField()
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
@@ -411,13 +411,6 @@ private struct InlineHexField: NSViewRepresentable {
         let accessLabel = label + " hex"
         if field.accessibilityLabel() != accessLabel { field.setAccessibilityLabel(accessLabel) }
         if field.currentEditor() == nil && field.stringValue != value { field.stringValue = value }
-    }
-
-    final class HexTextField: NSTextField {
-        override func mouseDown(with event: NSEvent) {
-            // Once active, the shared field editor handles clicks within the text itself.
-            selectText(nil)
-        }
     }
 
     final class Coordinator: NSObject, NSTextFieldDelegate {

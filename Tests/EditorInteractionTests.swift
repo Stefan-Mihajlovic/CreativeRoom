@@ -2,6 +2,24 @@ import XCTest
 import SwiftUI
 @testable import CreativeRoom
 
+/// XCTest may start the app without presenting its SwiftUI scene.
+@MainActor func makeTestWorkspaceIfNeeded() -> (() -> Void)? {
+    guard DocumentTabs.shared.workspaceWindow == nil else { return nil }
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1024, height: 720),
+                          styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+    let openLibrary = DocumentTabs.shared.openLibrary
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(rootView: ProjectsTab())
+    DocumentTabs.shared.attachHome(window)
+    window.makeKeyAndOrderFront(nil)
+    return {
+        window.contentView = nil
+        window.close()
+        DocumentTabs.shared.workspaceWindow = nil
+        DocumentTabs.shared.openLibrary = openLibrary
+    }
+}
+
 final class EditorInteractionTests: XCTestCase {
     func testLabelsChooseReadableEdgesAcrossRotationAndFlips() throws {
         for angle in [0.0, 7.73, 36.53, 48.17, 90, 135, 180, 225, 270, -36.53] {
@@ -236,6 +254,8 @@ final class EditorInteractionTests: XCTestCase {
 
     @MainActor func testQuickCommandsFindLayerAcrossPagesAndApplyGradient() async throws {
         let tabs = DocumentTabs.shared
+        let closeWorkspace = makeTestWorkspaceIfNeeded()
+        defer { closeWorkspace?() }
         let window = try XCTUnwrap(tabs.workspaceWindow)
         let doc = RoomDocument()
         var design = Design()
@@ -283,6 +303,8 @@ final class EditorInteractionTests: XCTestCase {
 
     @MainActor func testSwitchingDocumentTabsRestoresCanvasPasteResponder() async throws {
         let tabs = DocumentTabs.shared
+        let closeWorkspace = makeTestWorkspaceIfNeeded()
+        defer { closeWorkspace?() }
         let window = try XCTUnwrap(tabs.workspaceWindow)
         window.makeKeyAndOrderFront(nil)
         let a = RoomDocument(), b = RoomDocument()
@@ -607,6 +629,97 @@ final class EditorInteractionTests: XCTestCase {
         window.makeFirstResponder(canvas)
     }
 
+    @MainActor func testDoubleClickSelectsLayerAndPartialWordStyleSurvivesInspectorFocus() throws {
+        let canvas = DrawingView(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
+        let window = NSWindow(contentRect: canvas.bounds, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = canvas
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+        let layer = Layer(kind: .text, name: "Title", x: 0, y: 0, width: 240, height: 50, fill: "000000", text: "👋 Creative Room")
+        canvas.board.layers = [layer]
+        var selected: CanvasTextSelection?
+        canvas.textSelectionChanged = { selected = $0 }
+        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: CGPoint(x: 310, y: 210), modifierFlags: [],
+            timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 2, pressure: 0))
+        canvas.startEditing(layer.id, click: event)
+        let editor = try XCTUnwrap(canvas.inlineText)
+        XCTAssertEqual(editor.selectedRange(), NSRange(location: 0, length: layer.text.utf16.count))
+        let range = (layer.text as NSString).range(of: "ative")
+        editor.setSelectedRange(range)
+        window.makeFirstResponder(canvas)
+        let span = try XCTUnwrap(selected)
+        XCTAssertEqual(span.range, range)
+        var edited = layer
+        edited.formatCharacters(span) { $0.fontSize = 33; $0.setFills([LayerPaint("FF0000")]) }
+        let saved = try JSONDecoder().decode(Layer.self, from: JSONEncoder().encode(edited))
+        XCTAssertEqual(saved.characterStyle(at: range.location).fill, "FF0000")
+        XCTAssertEqual(saved.characterStyle(at: range.location + 2).fontSize, 33)
+        XCTAssertEqual(saved.characterStyle(at: range.location - 1).fill, "000000")
+        XCTAssertEqual(saved.characterStyle(at: NSMaxRange(range)).fontSize, layer.fontSize)
+        var enlarged = saved
+        enlarged.fontSize = 41
+        enlarged.reconcileTextStyle(afterEditing: saved)
+        XCTAssertEqual(enlarged.characterStyle(at: range.location).fill, "FF0000")
+        XCTAssertEqual(enlarged.characterStyle(at: range.location).fontSize, 41)
+    }
+
+    func testPointerResizeAtFractionalZoomPreservesUntouchedManualAxis() {
+        let rect = CGRect(x: 12, y: 22, width: 80.25, height: 40.75)
+        let result = ResizeHandle.right.resolve(rect, delta: CGPoint(x: 10 / 0.59, y: 0),
+            targets: [], scale: 0.59, proportional: false, fromCenter: false, wholePixels: true)
+        XCTAssertEqual(result.rect, CGRect(x: 12, y: 22, width: 97, height: 40.75))
+    }
+
+    @MainActor func testClickSelectsEntireInputInTypographyAndOtherForms() async throws {
+        let label = Layer(kind: .text, name: "Title", x: 0, y: 0, width: 200, height: 60, text: "Title", fontSize: 44)
+        let host = NSHostingView(rootView: VStack {
+            TypefaceInspector(layer: label) { _ in }
+            StringField(label: "Rotation", value: "0°", scrubValue: 0, inlineSymbol: "angle") { _ in }
+            TextField("Search", text: .constant("Project name"))
+            SecureField("Password", text: .constant("six123"))
+        }.frame(width: 280).padding())
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: host.fittingSize),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = host
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+        try await Task.sleep(for: .milliseconds(150))
+        func descendants(_ view: NSView) -> [NSView] {
+            [view] + view.subviews.flatMap(descendants)
+        }
+        func click(_ view: NSView) async throws {
+            let point = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+            let down = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 1, clickCount: 1, pressure: 1))
+            let up = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseUp, location: point, modifierFlags: [],
+                timestamp: down.timestamp + 0.08, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 2, clickCount: 1, pressure: 0))
+            NSApp.postEvent(down, atStart: false)
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.08) { NSApp.postEvent(up, atStart: false) }
+            try await Task.sleep(for: .milliseconds(220))
+        }
+        let fields = descendants(host).compactMap { $0 as? NSTextField }
+        for value in ["0°", "44", "Project name", "six123", "0°"] {
+            let field = try XCTUnwrap(fields.first { $0.isEditable && $0.stringValue == value })
+            try await click(field)
+            let editor = try XCTUnwrap(field.currentEditor(), "Missing editor for " + value)
+            XCTAssertEqual(editor.selectedRange, NSRange(location: 0, length: value.utf16.count), value)
+            try await click(field)
+            XCTAssertEqual(editor.selectedRange, NSRange(location: value.utf16.count, length: 0), "Caret after clicking past the text in " + value)
+        }
+        let composer = NSHostingView(rootView: DesignChatInput(text: .constant("First line\nSecond line"),
+            focusRequest: 0, attach: { _ in false }, submit: {}, focusChanged: { _ in }).frame(width: 280, height: 60))
+        window.contentView = composer
+        try await Task.sleep(for: .milliseconds(150))
+        let chat = try XCTUnwrap(descendants(composer).compactMap { $0 as? DesignChatTextView }.first)
+        XCTAssertTrue(chat.window === window)
+        try await click(chat)
+        XCTAssertTrue(window.firstResponder === chat, "bounds=\(chat.bounds), visible=\(chat.visibleRect), focus=\(String(describing: window.firstResponder))")
+        XCTAssertEqual(chat.selectedRange(), NSRange(location: 0, length: chat.string.utf16.count))
+    }
+
     @MainActor func testTextResizingAcrossZoomEditingAndExport() throws {
         let canvas = DrawingView(frame: CGRect(x: 0, y: 0, width: 640, height: 480))
         let window = NSWindow(contentRect: canvas.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -846,8 +959,10 @@ extension EditorInteractionTests {
         let top = try XCTUnwrap(field("300003", in: inspector))
         let bottom = try XCTUnwrap(field("100001", in: inspector))
         let labelPoint = top.convert(CGPoint(x: top.bounds.midX, y: top.bounds.midY), to: nil)
-        window.sendEvent(try event(.leftMouseDown, at: labelPoint))
-        window.sendEvent(try event(.leftMouseUp, at: labelPoint))
+        window.makeFirstResponder(nil)
+        NSApp.postEvent(try event(.leftMouseDown, at: labelPoint), atStart: false)
+        NSApp.postEvent(try event(.leftMouseUp, at: labelPoint), atStart: false)
+        try await Task.sleep(for: .milliseconds(80))
         let editor = try XCTUnwrap(top.currentEditor())
         XCTAssertTrue(window.firstResponder === editor)
         XCTAssertEqual(editor.selectedRange, NSRange(location: 0, length: 6))
@@ -1086,5 +1201,36 @@ extension EditorInteractionTests {
         XCTAssertEqual(painted.fill,"FF0088")
         try click(middle)
         XCTAssertEqual(canvas.board.layers.first { $0.id == result }?.noFill,true)
+    }
+}
+
+extension EditorInteractionTests {
+    @MainActor func testCanvasRepeatedFramePasteAndChangingTarget() throws {
+        let pb = NSPasteboard.withUniqueName()
+        defer { pb.releaseGlobally() }
+        let canvas = DrawingView(frame: CGRect(x: 0, y: 0, width: 1000, height: 800))
+        canvas.needsFit = false
+        let source = Layer(kind: .frame, name: "Source", x: -240, y: 0, width: 180, height: 160)
+        let card = Layer(kind: .frame, name: "Card", x: 16, y: 30, width: 60, height: 50, parentID: source.id)
+        let label = Layer(kind: .text, name: "Label", x: 3, y: 4, width: 40, height: 20, parentID: card.id)
+        let target = Layer(kind: .frame, name: "Target", x: 50, y: 0, width: 180, height: 160)
+        canvas.board = Artboard(layers: [source, card, label, target])
+        var commits = 0
+        canvas.commit = { [weak canvas] in canvas?.board = $0; commits += 1 }
+        XCTAssertTrue(DrawingView.copyLayers([card.id, label.id], from: canvas.board.scene, page: canvas.board.id,
+                                             session: canvas.documentSession, to: pb))
+        canvas.selection = [target.id]
+        for _ in 1...2 {
+            canvas.pasteLayers(.normal, from: pb)
+            let copied = try XCTUnwrap(canvas.board.scene.byID[try XCTUnwrap(canvas.selection.first)]?.layer)
+            XCTAssertEqual(copied.parentID, target.id)
+            XCTAssertEqual(copied.rect, card.rect)
+            XCTAssertEqual(canvas.board.scene.children[copied.id]?.first?.rect, label.rect)
+        }
+        XCTAssertEqual(canvas.board.scene.children[target.id]?.count, 2)
+        canvas.selection = [source.id]
+        canvas.pasteLayers(.normal, from: pb)
+        XCTAssertEqual(canvas.board.scene.children[source.id]?.count, 2)
+        XCTAssertEqual(commits, 3)
     }
 }

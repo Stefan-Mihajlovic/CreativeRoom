@@ -16,7 +16,6 @@ struct DesignProviderOption: Identifiable {
 /// Recreated when the selection changes, so pending credentials always belong to this provider.
 struct DesignProviderSettings: View {
     let provider: String
-    let loadsStatus: Bool
     var connected: () -> Void = {}
     @AppStorage("creativeRoomShowPlanUsage") private var showCodexUsage = true
     @AppStorage("creativeRoomShowGoogleUsage") private var showGoogleUsage = true
@@ -27,14 +26,14 @@ struct DesignProviderSettings: View {
     @State private var key = ""
     @State private var port: String
     @State private var message = ""
+    @State private var checkedGoogle = false
     @State private var plan: String?
     @State private var task: Task<Void, Never>?
     @State private var installed = AntigravityDesignClient().executable != nil
     private let google = AntigravityDesignClient()
     private let claude = ClaudeDesignClient()
 
-    init(provider: String, loadsStatus: Bool = true, connected: @escaping () -> Void = {}) {
-        self.loadsStatus = loadsStatus
+    init(provider: String, connected: @escaping () -> Void = {}) {
         self.provider = provider
         self.connected = connected
         _includeImages = AppStorage(wrappedValue: true, "designImages-" + provider)
@@ -56,7 +55,7 @@ struct DesignProviderSettings: View {
                 if installed {
                     if let plan { LabeledContent("Connected plan", value: plan) }
                     HStack {
-                        Button("Sign in with Google…") { checkGoogle(signIn: true) }
+                        if checkedGoogle && plan == nil { Button("Sign in with Google…") { checkGoogle(signIn: true) } }
                         Button("Refresh") { checkGoogle() }
                     }
                     if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.antigravity") {
@@ -107,7 +106,8 @@ struct DesignProviderSettings: View {
         .disabled(task != nil)
         .textFieldStyle(.roundedBorder)
         .task(id: installed) {
-            guard loadsStatus, provider == "antigravity", installed else { return }
+            guard provider == "antigravity", installed else { return }
+            defer { if !Task.isCancelled { checkedGoogle = true } }
             do {
                 let status = try await google.status()
                 try Task.checkCancellation()
@@ -131,7 +131,12 @@ struct DesignProviderSettings: View {
 
     @MainActor private func checkGoogle(signIn: Bool = false) {
         run {
-            let status = try await google.status(signIn: signIn)
+            let status: AntigravityDesignClient.Catalog
+            do { status = try await google.status(signIn: signIn) }
+            catch {
+                if !Task.isCancelled { plan = nil }
+                throw error
+            }
             try Task.checkCancellation()
             plan = status.plan ?? "Google account"
             message = "\(status.models.count) models available."

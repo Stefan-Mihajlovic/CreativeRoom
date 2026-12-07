@@ -86,6 +86,7 @@
 		8E980CA4DF704034E5B14590 /* EditorInteractionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89420E95EB0A617991CE4101 /* EditorInteractionTests.swift */; };
 		8F7049D5D022554741DD4B2A /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = F9E922B813CC1CE554B0CA57 /* LICENSE */; };
 		914E59BA4D9880493553AFE8 /* MockupModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9044BCD21895B9940874965 /* MockupModel.swift */; };
+		91D470C6FF0EC6EB1E28C383 /* LayerPaste.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE6923B912D6AD7560B74B9B /* LayerPaste.swift */; };
 		96DC82DC2572FD96EAAAC5DB /* ProjectHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DE9521CF8C33FB6F4586448 /* ProjectHome.swift */; };
 		989F58D8B14A4CBA2BA8A581 /* TypefaceInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B328F054CA87C87F9BC09FA /* TypefaceInspector.swift */; };
 		9ACD72C0724F040312392F73 /* libzstd in Frameworks */ = {isa = PBXBuildFile; productRef = C28B548EE13D04FD2975AD3D /* libzstd */; };
@@ -290,6 +291,7 @@
 		D952A32594E444BDC1DC7427 /* DevHandoff.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevHandoff.swift; sourceTree = "<group>"; };
 		DD9FE8F80C206A1EA1789846 /* DesignWorkspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignWorkspace.swift; sourceTree = "<group>"; };
 		DDF5C07ECCAA84CCDBD6758A /* DesignChatInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignChatInput.swift; sourceTree = "<group>"; };
+		DE6923B912D6AD7560B74B9B /* LayerPaste.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayerPaste.swift; sourceTree = "<group>"; };
 		DEAA497DBE1EB58E54FA5AD9 /* StudioArt.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = StudioArt.xcassets; sourceTree = "<group>"; };
 		DF03AEF3C53C63870B979416 /* Design.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Design.swift; sourceTree = "<group>"; };
 		E00689C3E6BA1837A783ECDA /* StrokeWidthEditing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrokeWidthEditing.swift; sourceTree = "<group>"; };
@@ -395,6 +397,7 @@
 				3882780D77C7B7EEC51A44E6 /* ImageRasterCache.swift */,
 				B5AF7C2EF026C3236E805C2F /* InlineName.swift */,
 				8A205CC9B871953C349BB6A0 /* LayerEffects.swift */,
+				DE6923B912D6AD7560B74B9B /* LayerPaste.swift */,
 				CF4B699422F23D07C1BF4B7C /* LayoutGuides.swift */,
 				4413BFEA93FADDEE3969E480 /* LayoutInspector.swift */,
 				A8A6B0E6DD0E40623C3CD6B5 /* LiveControls.swift */,
@@ -790,6 +793,7 @@
 				D2E593358F444209A65197BD /* ImageRasterCache.swift in Sources */,
 				0648DD2887DEC0F2C5BBDB1A /* InlineName.swift in Sources */,
 				600E53419CADE92FEC68EB7C /* LayerEffects.swift in Sources */,
+				91D470C6FF0EC6EB1E28C383 /* LayerPaste.swift in Sources */,
 				FDE0D35CEF036C5F1FE2B1A2 /* LayoutGuides.swift in Sources */,
 				FEEB2F27EB1341629B6531ED /* LayoutInspector.swift in Sources */,
 				7256D9CEDCCCD23E06139152 /* LiveControls.swift in Sources */,
@@ -1002,14 +1006,14 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 109;
+				CURRENT_PROJECT_VERSION = 113;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = CreativeRoom/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.9;
+				MARKETING_VERSION = 0.1.10;
 				PRODUCT_BUNDLE_IDENTIFIER = "studio.creativeroom.editor$(CREATIVEROOM_BUNDLE_SUFFIX)";
 				SDKROOT = macosx;
 			};
@@ -1037,14 +1041,14 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 109;
+				CURRENT_PROJECT_VERSION = 113;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = CreativeRoom/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.9;
+				MARKETING_VERSION = 0.1.10;
 				PRODUCT_BUNDLE_IDENTIFIER = "studio.creativeroom.editor$(CREATIVEROOM_BUNDLE_SUFFIX)";
 				SDKROOT = macosx;
 			};

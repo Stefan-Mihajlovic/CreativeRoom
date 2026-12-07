@@ -52,6 +52,7 @@ struct Editor: View {
     @StateObject private var player = PrototypePlayer()
     @State private var activeID: UUID?
     @State private var selection: Set<UUID> = []
+    @State private var characterSelection: CanvasTextSelection?
     @State private var smartMarked: Set<UUID> = []
     var documentSession = UUID()
     @StateObject private var vectorTools = VectorToolState()
@@ -215,6 +216,7 @@ struct Editor: View {
             } else if room?.following == nil { fit(false) }
         }
         .onChange(of: selection) { _, ids in
+            if let span = characterSelection, ids != [span.layerID] { characterSelection = nil }
             smartMarked = []
             if ids.count <= 1 { selectionAnchor = ids.first }
             paintRows = nil
@@ -281,9 +283,9 @@ struct Editor: View {
             canvas: DesignCanvas(board: board, vectorToolState: vectorTools, paintRows: $paintRows, shaderSelection:$shaderSelection, selection: $selection, marked:$smartMarked, tool: commentOnly ? .constant(tool == .hand ? .hand : .comment) : $tool, camera: cameraZoom, fitRequest: fitRequest, documentSession: documentSession, viewport: viewport, room:room, followedCamera: room?.following == nil ? nil : followedCamera, crop: $crop, finishCrop: finishCrop,
                                  commentRequest:commentRequest, didPlaceComment: {
                                      if tool == .comment { activateTool(toolBeforeComment) }
-                                 }, commit: updateBoard, fitSelection: fitSelection, focusRequest: focusRequest, layerEditRequest: layerEditRequest,
+                                 }, commit: commitCanvasEdit, fitSelection: fitSelection, focusRequest: focusRequest, layerEditRequest: layerEditRequest,
                                  layerHover: layerHover, renameLayer: renameLayer,
-                                 command: performCanvasCommand, changeTool: { activateTool($0) }, wrapInStack:{ wrap(true) }, dropMedia: { importMedia($0, at:$1) }, mediaActive: (tabs.active == documentSession) && !player.presenting, openDesignChat: commentOnly || devMode ? nil : openDesignChat, revealLayer: revealCanvasLayer, inspecting: devMode, connectPrototype: prototypeMode && !devMode && !commentOnly ? connectPrototype : nil, outlineView:document.workspace == .vector && vectorOutline, animationPreview: animationPreview, onCanvasReady: { panelLayout.attach(canvas: $0) })
+                                 command: performCanvasCommand, changeTool: { activateTool($0) }, wrapInStack:{ wrap(true) }, dropMedia: { importMedia($0, at:$1) }, mediaActive: (tabs.active == documentSession) && !player.presenting, openDesignChat: commentOnly || devMode ? nil : openDesignChat, revealLayer: revealCanvasLayer, inspecting: devMode, connectPrototype: prototypeMode && !devMode && !commentOnly ? connectPrototype : nil, outlineView:document.workspace == .vector && vectorOutline, animationPreview: animationPreview, textSelectionChanged: { characterSelection = $0 }, onCanvasReady: { panelLayout.attach(canvas: $0) })
                 .clipped()
                 .accessibilityLabel("Design canvas"),
             shelf: Group {
@@ -584,7 +586,7 @@ struct Editor: View {
                 Button("Edit Text") { selection = [id]; requestLayerEditing(id) }.keyboardShortcut(CanvasCommand.editText.shortcut).disabled(row.locked)
             }
         }
-        ForEach([CanvasCommand.copy, .duplicate, .group, .frame, .layout, .component, .forward, .backward, .front, .back], id: \.self) { action in
+        ForEach([CanvasCommand.copy, .paste, .pasteOver, .replace, .duplicate, .group, .frame, .layout, .component, .forward, .backward, .front, .back], id: \.self) { action in
             Button(action.rawValue) { selection = targets; performCanvasCommand(action) }
                 .keyboardShortcut(action.shortcut).disabled(action != .copy && row.locked)
         }
@@ -1114,7 +1116,7 @@ struct Editor: View {
         return StringField(label: label, value: uniform ? first.formatted(.number.grouping(.never).precision(.fractionLength(0...2))) : "",
                            placeholder: "Mixed", scrubValue: first, scrubRange: range) { input in
             guard let n = try? Double(input, format: .number), n.isFinite else { return }
-            apply(min(range.upperBound, max(range.lowerBound, n.rounded())))
+            apply(min(range.upperBound, max(range.lowerBound, n)))
         }
     }
 
@@ -1131,6 +1133,7 @@ struct Editor: View {
 
     @ViewBuilder private func selectedInspector(_ l: Layer) -> some View {
         let parent = l.parentID.flatMap { self.scene.byID[$0]?.layer }
+        let span = characterSelection.flatMap { $0.applies(to: l) ? $0 : nil }
         let positioned = parent?.stack == nil || l.absolutePosition == true
         if l.component != nil || l.instanceOf != nil { ComponentPropertiesInspector(design:$document,pageID:board.id,layer:l) }
         if let operation = l.booleanOperation {
@@ -1215,7 +1218,14 @@ struct Editor: View {
         }
         if l.kind == .text {
             Divider().padding(.horizontal, -15)
-            TypefaceInspector(layer: l) { change in edit(l.id, change) }
+            if let span {
+                Text("Selected text").font(.caption).foregroundStyle(.secondary)
+                TypefaceInspector(layer: l.characterStyle(at: span.range.location), charactersOnly: true) { change in
+                    edit(l.id) { $0.formatCharacters(span, change: change) }
+                }
+            } else {
+                TypefaceInspector(layer: l) { change in edit(l.id, change) }
+            }
             TextVariableField(layer: l) { value, variable in
                 edit(l.id) { $0.text = value; $0.textVariable = variable; $0.fitEditedText() }
             }
@@ -1231,8 +1241,14 @@ struct Editor: View {
         }
         if l.supportsFillInspector {
             Divider().padding(.horizontal, -15)
-            FillStackInspector(layer: l, rows: $paintRows, focusCanvas: { focusRequest = UUID() }) { paints in
-                edit(l.id) { $0.setFills(paints) }
+            if let span, let paint = l.characterStyle(at: span.range.location).paint {
+                PaintInspector(label: "Text fill", paint: paint, solidOnly: true, showOpacity: true) { newPaint in
+                    edit(l.id) { $0.formatCharacters(span) { $0.setFills([newPaint]) } }
+                }
+            } else {
+                FillStackInspector(layer: l, rows: $paintRows, focusCanvas: { focusRequest = UUID() }) { paints in
+                    edit(l.id) { $0.setFills(paints) }
+                }
             }
         }
         if l.isGroup != true {
@@ -1502,15 +1518,19 @@ struct Editor: View {
             showInspector = show
         case .rename: if let id = selection.first { startSidebarRename(id) }
         case .editText: if let id = selection.first { requestLayerEditing(id) }
-        case .copy: DrawingView.copyLayers(self.scene.branchCopies(selection), source: documentSession)
+        case .copy: DrawingView.copyLayers(selection, from: scene, page: board.id, session: documentSession)
         case .replace:
             do {
-                guard let (layers, foreign) = try DrawingView.layerClipboard(session: documentSession) else { return }
+                guard let clipboard = try DrawingView.layerClipboard(session: documentSession) else { return }
                 var page = board
-                let ids = page.replaceSelection(selection, with: layers, importing: foreign)
+                let ids = page.replaceSelection(selection, with: clipboard.layers, importing: clipboard.foreign)
                 if !ids.isEmpty, commitBoard(page) { selection = ids }
             } catch { if let window = NSApp.keyWindow { NSAlert(error: error).beginSheetModal(for: window) } }
-        case .paste: break
+        case .paste, .pasteOver:
+            guard let canvas = panelLayout.canvas else { return }
+            canvas.selection = selection
+            canvas.pasteLayers(action == .paste ? .normal : .overSelection)
+        case .pasteHere: break
         }
     }
 
@@ -1650,13 +1670,22 @@ struct Editor: View {
                         accessory: AnyView? = nil, _ apply: @escaping (Double)->Void) -> some View {
         let fields: [String: NumberProperty] = ["X": .x, "Y": .y, "W": .width, "H": .height, "Radius": .radius, "Opacity %": .opacity, "Points": .sides, "Sides": .sides]
         return StringField(label:label,value:value.formatted(.number.grouping(.never).precision(.fractionLength(0...2))),scrubValue:value, scrubRange:range, accessory: accessory) { input in
-            if let n = try? Double(input,format:.number), n.isFinite { apply(min(range.upperBound,max(range.lowerBound,n.rounded()))) }
+            if let n = try? Double(input,format:.number), n.isFinite { apply(min(range.upperBound,max(range.lowerBound,n))) }
         }.modifier(VariableAccessory(number: fields[label]))
     }
     private func changeBoard(_ mutation: (inout Artboard)->Void) {
         var copy = board
         mutation(&copy)
         updateBoard(copy)
+    }
+    private func commitCanvasEdit(_ updated: Artboard) {
+        updateBoard(updated)
+        // Reflow, component rules and a concurrent edit can change the accepted geometry.
+        // Display that exact board before the gesture releases its preview.
+        if let canvas = panelLayout.canvas, canvas.board.id == updated.id,
+           let accepted = document.boards.first(where: { $0.id == updated.id }), canvas.board != accepted {
+            canvas.updateDocumentBoard(accepted)
+        }
     }
     private func updateBoard(_ updated: Artboard) { _ = commitBoard(updated) }
     private func commitBoard(_ updated: Artboard, assistantReply: UUID? = nil) -> Bool {
@@ -1730,15 +1759,9 @@ struct Editor: View {
     private func edit(_ id: UUID,_ mutation: (inout Layer)->Void) {
         changeBoard { art in
             if let i = art.layers.firstIndex(where: { $0.id == id }) {
-                let oldFont = art.layers[i].fontName
-                let oldSize = art.layers[i].fontSize
-                let oldType = art.layers[i].typeSettings
-                let oldBold = art.layers[i].bold
+                let previous = art.layers[i]
                 mutation(&art.layers[i])
-                if oldFont != art.layers[i].fontName || oldSize != art.layers[i].fontSize || oldBold != art.layers[i].bold || oldType != art.layers[i].typeSettings {
-                    art.layers[i].textRuns = nil
-                    art.layers[i].fitEditedText()
-                }
+                art.layers[i].reconcileTextStyle(afterEditing: previous)
             }
         }
     }

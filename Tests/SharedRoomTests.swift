@@ -32,7 +32,7 @@ import XCTest
         XCTAssertTrue(saved.matches(.slides))
         XCTAssertTrue(saved.matches(.project(project), query: "renamed"))
         XCTAssertFalse(saved.matches(.vector))
-        XCTAssertFalse(saved.matches(.all))
+        XCTAssertTrue(saved.matches(.all))
         XCTAssertFalse(saved.matches(.templates))
         XCTAssertFalse(saved.matches(.project(root)))
         let renamed = root.appendingPathComponent("Renamed client")

@@ -11,6 +11,8 @@ extension CanvasCommand {
         case .matching: ("a", [.option, .command])
         case .copy: ("c", .command)
         case .replace: ("r", [.shift, .command])
+        case .pasteHere: ("", [])
+        case .pasteOver: ("v", [.shift, .command])
         case .paste: ("v", .command)
         case .duplicate: ("d", .command)
         case .rename: ("r", .command)

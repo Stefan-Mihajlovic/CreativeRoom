@@ -37,6 +37,7 @@ final class CanvasGPUView: MTKView, MTKViewDelegate {
         clearColor = MTLClearColorMake(0, 0, 0, 0)
         isPaused = true; enableSetNeedsDisplay = true; autoResizeDrawable = true
         (layer as? CAMetalLayer)?.isOpaque = false
+        presentsWithTransaction = true
         (layer as? CAMetalLayer)?.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
         delegate = self
     }
@@ -100,19 +101,24 @@ final class CanvasGPUView: MTKView, MTKViewDelegate {
     }
 
 
+    private(set) var presentedRevision: UInt64?
+
     func suspend() {
-        worker.cancelAllOperations(); pending = nil; isHidden = true
+        worker.cancelAllOperations(); pending = nil; isHidden = true; presentedRevision = nil
     }
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { needsDisplay = true }
     func draw(in view: MTKView) {
-        guard let drawable = currentDrawable, let pass = currentRenderPassDescriptor,
+        guard let current, current.revision == revision,
+              let drawable = currentDrawable, let pass = currentRenderPassDescriptor,
               let command = commands.makeCommandBuffer() else { return }
         pass.stencilAttachment.loadAction = .clear; pass.stencilAttachment.clearStencil = 0
         guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return }
-        if let current, current.revision == revision {
-            painter.encode(current, into: encoder, size: bounds.size, origin: cameraOrigin, scale: cameraScale)
-        }
-        encoder.endEncoding(); command.present(drawable); command.commit()
+        painter.encode(current, into: encoder, size: bounds.size, origin: cameraOrigin, scale: cameraScale)
+        encoder.endEncoding()
+        command.commit()
+        command.waitUntilScheduled()
+        drawable.present()
+        presentedRevision = revision
     }
     /// Offscreen render uses the identical MSAA/stencil pipeline as the live canvas.
     func readback(size: CGSize, origin: CGPoint, scale: CGFloat) -> CGImage? {

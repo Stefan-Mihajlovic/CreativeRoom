@@ -1,5 +1,6 @@
 import XCTest
 import PDFKit
+import CoreText
 @testable import CreativeRoom
 
 final class ChatGPTDesignTests: XCTestCase {
@@ -337,6 +338,8 @@ final class ChatGPTDesignTests: XCTestCase {
                 assert params["modelId"] == "chosen"
                 result = {}
             elif method == "session/prompt":
+                assert any("Final page sentinel" in part.get("text", "") for part in params["prompt"])
+                assert sum(part["type"] == "image" for part in params["prompt"]) == 22
                 assert params["prompt"][-1] == {"type":"image","mimeType":"image/png","data":"AQI="}
                 for kind, text in [("agent_thought_chunk","ignore"), ("agent_message_chunk",'{"summary":"Done",'), ("agent_message_chunk",'"operations":[]}')]:
                     send({"method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":kind,"content":{"type":"text","text":text}}}})
@@ -351,8 +354,21 @@ final class ChatGPTDesignTests: XCTestCase {
         let status = try await client.status(signIn: true)
         XCTAssertEqual(status.plan, "Example plan")
         XCTAssertEqual(status.models.first?.slug, "chosen")
+        let bytes = NSMutableData()
+        var box = CGRect(x: 0, y: 0, width: 240, height: 100)
+        let sink = try XCTUnwrap(CGDataConsumer(data: bytes))
+        let pdf = try XCTUnwrap(CGContext(consumer: sink, mediaBox: &box, nil))
+        for page in 1...21 {
+            pdf.beginPDFPage(nil)
+            pdf.textPosition = CGPoint(x: 10, y: 50)
+            let line = NSAttributedString(string: page == 21 ? "Final page sentinel" : "Body", attributes: [.font: NSFont.systemFont(ofSize: 12)])
+            CTLineDraw(CTLineCreateWithAttributedString(line), pdf)
+            pdf.endPDFPage()
+        }
+        pdf.closePDF()
+        let parts = try DesignChatAttachment.parts([.init(name: "Long.pdf", kind: .pdf, data: bytes as Data)])
         let (edit, usage) = try await client.generate(model: "chosen", context: "{}", history: [], prompt: "Review",
-                                                       references: [.picture(Data([1, 2]), mime: "image/png")])
+                                                       references: parts + [.picture(Data([1, 2]), mime: "image/png")])
         XCTAssertEqual(edit.summary, "Done")
         XCTAssertEqual(usage, 123)
     }
@@ -439,6 +455,22 @@ final class ChatGPTDesignTests: XCTestCase {
         }
         XCTAssertEqual(images.count, 2)
         XCTAssertTrue(images.allSatisfy { NSImage(data: $0)?.isValid == true })
+    }
+
+    func testSourceAndOfficeFilesKeepTheirEntireText() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let code = String(repeating: "let početak = 1\n", count: 10_000) + "// final line"
+        let source = folder.appendingPathComponent("Example.swift")
+        try code.write(to: source, atomically: true, encoding: .utf8)
+        let word = folder.appendingPathComponent("Brief.docx")
+        let document = NSAttributedString(string: "Opis dizajna")
+        try document.data(from: NSRange(location: 0, length: document.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.officeOpenXML]).write(to: word)
+        let parts = try DesignChatAttachment.parts(DesignChatAttachment.readFiles([source, word]))
+        let strings = parts.compactMap { if case .text(let text) = $0 { return text }; return nil }
+        XCTAssertTrue(strings.contains(code))
+        XCTAssertTrue(strings.contains(where: { $0.contains(document.string) }))
     }
 
     func testClaudeReceivesSelectionAndHistoryAndReturnsEditableLayers() async throws {

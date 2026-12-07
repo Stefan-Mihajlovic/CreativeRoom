@@ -179,7 +179,7 @@ struct LayoutInspector: View {
                            placeholder: "Mixed", scrubValue: first, scrubRange: 0...8192,
                            inlineSymbol: horizontal ? "rectangle.lefthalf.inset.filled" : "rectangle.tophalf.inset.filled") { text in
             guard let n = try? Double(text, format: .number), n.isFinite else { return }
-            let v = min(8192, max(0, n.rounded()))
+            let v = min(8192, max(0, n))
             apply {
                 if horizontal { $0.stack?.left = v; $0.stack?.right = v }
                 else { $0.stack?.top = v; $0.stack?.bottom = v }
@@ -234,7 +234,7 @@ struct LayoutInspector: View {
                                                 "Columns": .columns, "Min rows": .rows, "Col span": .columnSpan, "Row span": .rowSpan,
                                                 "All padding": .padding, "Left": .left, "Right": .right, "Top": .top, "Bottom": .bottom]
         return StringField(label:label,value:value.formatted(.number.grouping(.never).precision(.fractionLength(0...2))),scrubValue:value, scrubRange:lower...upper, inlineSymbol: symbol, accessory: accessory) { input in
-            if let number = try? Double(input,format:.number), number.isFinite { set(max(lower,min(upper,number.rounded()))) }
+            if let number = try? Double(input,format:.number), number.isFinite { set(max(lower,min(upper,number))) }
         }.modifier(VariableAccessory(number: fields[label]))
     }
 }

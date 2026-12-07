@@ -44,7 +44,7 @@ enum NudgePreferences {
 extension Artboard {
     /// Transform root centers in page coordinates, descendants in local coordinates.
     /// Uniform scaling is exact even inside rotated / reflected parents.
-    mutating func resizeSelection(_ ids: Set<UUID>, from old: CGRect, to new: CGRect, scaleContents: Bool) {
+    mutating func resizeSelection(_ ids: Set<UUID>, from old: CGRect, to new: CGRect, scaleContents: Bool, wholePixels: Bool = false) {
         guard old.width > 0, old.height > 0, new.width > 0, new.height > 0 else { return }
         let graph = scene, roots = graph.roots(of: ids).filter { graph.byID[$0]?.locked == false }
         let affected = Set(graph.subtree(roots).map(\.id))
@@ -69,6 +69,12 @@ extension Artboard {
                 let p = parent.toPage
                 layers[i].x *= hypot(p.a*sx, p.b*sy)
                 layers[i].y *= hypot(p.c*sx, p.d*sy)
+            }
+            if wholePixels {
+                if layers[i].x != source.x { layers[i].x.round() }
+                if layers[i].y != source.y { layers[i].y.round() }
+                if layers[i].width != source.width { layers[i].width.round() }
+                if layers[i].height != source.height { layers[i].height.round() }
             }
             layers[i].resizeTextBox(widthChanged: sx != 1, heightChanged: sy != 1)
             if scaleContents { layers[i].scaleAppearance(by: sqrt(sx*sy)) }

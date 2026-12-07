@@ -49,7 +49,7 @@ enum ResizeHandle: CaseIterable {
     }
 
     func resolve(_ rect: CGRect, delta: CGPoint, targets: [CGRect], scale: CGFloat,
-                 proportional: Bool, fromCenter: Bool, canvasGuides: [CanvasGuide] = []) -> (rect: CGRect, guides: [CGRect]) {
+                 proportional: Bool, fromCenter: Bool, wholePixels: Bool = false, canvasGuides: [CanvasGuide] = []) -> (rect: CGRect, guides: [CGRect]) {
         let anchor = anchor(in: rect)
         let end = CGPoint(x: anchor.x + delta.x, y: anchor.y + delta.y)
         let tolerance = 5 / scale
@@ -81,6 +81,10 @@ enum ResizeHandle: CaseIterable {
             let driveWidth = yDirection == 0 || (xDirection != 0 &&
                 (snapX != nil || (snapY == nil && abs(width / rect.width - 1) >= abs(height / rect.height - 1))))
             if driveWidth { height = max(1, width / aspect) } else { width = max(1, height * aspect) }
+        }
+        if wholePixels {
+            if width != rect.width { width.round() }
+            if height != rect.height { height.round() }
         }
         let x = fromCenter || xDirection == 0 ? rect.midX - width / 2 : xDirection < 0 ? rect.maxX - width : rect.minX
         let y = fromCenter || yDirection == 0 ? rect.midY - height / 2 : yDirection < 0 ? rect.maxY - height : rect.minY

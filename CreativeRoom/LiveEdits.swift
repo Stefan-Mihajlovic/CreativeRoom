@@ -197,6 +197,7 @@ extension LiveEdits {
                 guard old.kind == .text, old.text != new.text else { return nil }
                 var candidate = before
                 var edited = old; edited.text = new.text; edited.width = new.width; edited.height = new.height
+                edited.textRuns = new.textRuns
                 edited.textVariable = new.textVariable
                 candidate.boards[p].layers[i] = edited
                 guard candidate == after else { return nil }
@@ -206,6 +207,12 @@ extension LiveEdits {
                     edits.changes.append(Change(path:prefix + [.field(field)],value:value))
                 }
                 set("text",.string(new.text))
+                if old.textRuns != new.textRuns {
+                    if let runs = new.textRuns {
+                        guard let value = try? LiveValue.tree(runs) else { return nil }
+                        set("textRuns", value)
+                    } else { set("textRuns", nil) }
+                }
                 if old.width != new.width { set("width",.number(new.width)) }
                 if old.height != new.height { set("height",.number(new.height)) }
                 if old.textVariable != new.textVariable { set("textVariable",new.textVariable.map { .string($0.uuidString) }) }
@@ -217,7 +224,7 @@ extension LiveEdits {
     }
 
     func applyingTyping(to base: Design) -> Design? {
-        guard (1...4).contains(changes.count), let first = changes.first, first.path.count == 5,
+        guard (1...5).contains(changes.count), let first = changes.first, first.path.count == 5,
               first.path[0] == .field("boards"), first.path[2] == .field("layers"),
               case let .item(page) = first.path[1], case let .item(layer) = first.path[3],
               let p = base.boards.firstIndex(where:{ $0.id.uuidString == page }),
@@ -229,10 +236,17 @@ extension LiveEdits {
             case let (.field("text"),.string(value)?): updated.text = value
             case let (.field("width"),.number(v)?) where v.isFinite && v > 0: updated.width = v
             case let (.field("height"),.number(v)?) where v.isFinite && v > 0: updated.height = v
+            case (.field("textRuns"), nil): updated.textRuns = nil
+            case let (.field("textRuns"), value?):
+                guard case .list = value, let bytes = try? JSONEncoder().encode(value),
+                      let runs = try? JSONDecoder().decode([TextRun].self, from: bytes) else { return nil }
+                updated.textRuns = runs
             case (.field("textVariable"),nil): updated.textVariable = nil
             default: return nil
             }
         }
+        let length = updated.text.utf16.count
+        guard updated.textRuns?.allSatisfy({ $0.valid && $0.location + $0.length <= length }) != false else { return nil }
         var result = base; result.boards[p].layers[i] = updated
         return result
     }

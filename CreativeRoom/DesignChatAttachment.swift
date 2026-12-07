@@ -49,8 +49,19 @@ struct DesignChatAttachment: Identifiable {
         ] as CFDictionary)
     }
 
-    static let byteLimit = 20 * 1024 * 1024
-    static let allowedTypes: [UTType] = [.image, .pdf, .plainText, UTType(filenameExtension: "md") ?? .plainText]
+    static let byteLimit = 100 * 1024 * 1024
+    // Text files can carry arbitrary extensions (source code, configuration, logs).
+    static let allowedTypes: [UTType] = [.data]
+    private static let documentTypes: [String: NSAttributedString.DocumentType] = [
+        "rtf": .rtf, "docx": .officeOpenXML, "odt": .openDocument, "doc": .docFormat
+    ]
+
+    private static func decodeText(_ data: Data) -> String? {
+        let utf16 = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
+        guard let string = String(data: data, encoding: utf16 ? .utf16 : .utf8),
+              !string.unicodeScalars.contains(where: { $0.value < 32 && !(9...13).contains($0.value) }) else { return nil }
+        return string
+    }
     static let pasteTypes: [NSPasteboard.PasteboardType] = [.fileURL, .pdf, .png, .tiff, .init(UTType.jpeg.identifier)]
 
     static func file(_ url: URL) throws -> Self {
@@ -58,15 +69,17 @@ struct DesignChatAttachment: Identifiable {
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         let info = try url.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey, .isRegularFileKey])
         guard info.isRegularFile == true, let size = info.fileSize, size <= byteLimit else {
-            throw AssistantError("Choose a file of 20 MB or less.")
+            throw AssistantError("Choose a regular file of 100 MiB or less.")
         }
         let type = info.contentType ?? UTType(filenameExtension: url.pathExtension)
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
         let kind: Kind
-        if type?.conforms(to: .image) == true { kind = .image }
-        else if type?.conforms(to: .pdf) == true { kind = .pdf }
-        else if type?.conforms(to: .plainText) == true || url.pathExtension.lowercased() == "md" { kind = .text }
-        else { throw AssistantError("Choose an image, PDF, or plain text document.") }
-        return Self(name: url.lastPathComponent, kind: kind, data: try Data(contentsOf: url))
+        if type?.conforms(to: .pdf) == true { kind = .pdf }
+        else if url.pathExtension.lowercased() == "svg" { kind = .text }
+        else if type?.conforms(to: .image) == true { kind = .image }
+        else if documentTypes[url.pathExtension.lowercased()] != nil || decodeText(data) != nil { kind = .text }
+        else { throw AssistantError("Couldn’t read " + url.lastPathComponent + ". Attach an image, PDF, Word, OpenDocument, RTF, or a text-based file.") }
+        return Self(name: url.lastPathComponent, kind: kind, data: data)
     }
 
     static func paste(from board: NSPasteboard) throws -> [Self]? {
@@ -88,8 +101,8 @@ struct DesignChatAttachment: Identifiable {
     }
 
     static func validate(_ attachments: [Self]) throws {
-        guard attachments.count <= 8, attachments.reduce(0, { $0 + $1.data.count }) <= byteLimit else {
-            throw AssistantError("Attach up to 8 files totaling 20 MB per message.")
+        guard attachments.reduce(0, { $0 + $1.data.count }) <= byteLimit else {
+            throw AssistantError("Attachments can total up to 100 MiB per message.")
         }
     }
 
@@ -102,43 +115,57 @@ struct DesignChatAttachment: Identifiable {
     static func parts(_ attachments: [Self]) throws -> [Part] {
         try validate(attachments)
         var result: [Part] = []
-        var pages = 0
+        var payloadBytes = 0
+        func append(_ part: Part) throws {
+            switch part {
+            case .picture(let data, _): payloadBytes += data.count
+            case .text(let string): payloadBytes += string.utf8.count
+            }
+            guard payloadBytes <= byteLimit else {
+                throw AssistantError("The prepared references exceed 100 MiB. Send the documents in separate messages.")
+            }
+            result.append(part)
+        }
         for attachment in attachments {
             try Task.checkCancellation()
-            result.append(.text("Attachment: " + attachment.name))
+            try append(.text("Attachment: " + attachment.name))
             switch attachment.kind {
             case .image:
                 guard let image = thumbnail(attachment.data, maxPixels: 2048),
                       let bytes = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
                     throw AssistantError("Couldn’t open " + attachment.name + " as an image.")
                 }
-                result.append(.picture(bytes, mime: "image/png"))
+                try append(.picture(bytes, mime: "image/png"))
             case .text:
-                guard attachment.data.count <= 128_000, let string = String(data: attachment.data, encoding: .utf8) else {
-                    throw AssistantError("Choose a UTF-8 text document smaller than 128 KB.")
+                let ext = (attachment.name as NSString).pathExtension.lowercased()
+                let string: String?
+                if let type = documentTypes[ext] {
+                    string = try NSAttributedString(data: attachment.data, options: [.documentType: type], documentAttributes: nil).string
+                } else {
+                    string = decodeText(attachment.data)
                 }
-                result.append(.text(string))
+                guard let string else { throw AssistantError("Couldn’t decode the text in " + attachment.name) }
+                try append(.text(string))
             case .pdf:
                 guard let document = PDFDocument(data: attachment.data), !document.isLocked, document.pageCount > 0 else {
                     throw AssistantError("Couldn’t open " + attachment.name + ". Check that the PDF is unlocked.")
                 }
-                pages += document.pageCount
-                guard pages <= 20 else { throw AssistantError("Attach up to 20 PDF pages per message.") }
+                let longestSide = max(512, min(1500, sqrt(48_000_000 / Double(document.pageCount))))
                 for i in 0..<document.pageCount {
                     try Task.checkCancellation()
                     let parts: [Part] = try autoreleasepool {
                         guard let page = document.page(at: i) else { throw CocoaError(.fileReadCorruptFile) }
                         let size = page.bounds(for: .cropBox).size
                         guard size.width > 0, size.height > 0 else { throw CocoaError(.fileReadCorruptFile) }
-                        let scale = 1500 / max(size.width, size.height)
+                        let scale = longestSide / max(size.width, size.height)
                         let thumbnail = page.thumbnail(of: CGSize(width: size.width * scale, height: size.height * scale), for: .cropBox)
                         guard let cg = thumbnail.cgImage(forProposedRect: nil, context: nil, hints: nil),
                               let bytes = NSBitmapImageRep(cgImage: cg).representation(using: .jpeg, properties: [.compressionFactor: 0.85]) else {
                             throw AssistantError("Couldn’t render page " + String(i + 1) + " of " + attachment.name)
                         }
-                        return [.text("Page " + String(i + 1) + "\n" + String((page.string ?? "").prefix(8000))), .picture(bytes, mime: "image/jpeg")]
+                        return [.text("Page " + String(i + 1) + "\n" + (page.string ?? "")), .picture(bytes, mime: "image/jpeg")]
                     }
-                    result.append(contentsOf: parts)
+                    for part in parts { try append(part) }
                 }
             }
         }

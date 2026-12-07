@@ -1,5 +1,18 @@
 import SwiftUI
 
+struct WorkspaceTypeLabel: View {
+    let kind: DesignWorkspace
+    private var color: Color {
+        switch kind { case .design: .purple; case .slides: .orange; case .vector: .teal }
+    }
+    var body: some View {
+        Text(kind == .slides ? "Slide" : kind.rawValue)
+            .font(.caption.weight(.semibold)).foregroundStyle(color)
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 4))
+    }
+}
+
 /// The same thumbnail/title/project layout as a local design, with a live availability badge.
 struct SharedProjectCard: View {
     let bookmark: SharedRoomBookmark
@@ -47,6 +60,7 @@ struct SharedProjectCard: View {
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("More actions for " + bookmark.title)
             }
             HStack(spacing: 4) {
+                WorkspaceTypeLabel(kind: bookmark.workspace)
                 Image(systemName: "person.2").font(.caption2)
                 Text(bookmark.projectPath.map { URL(fileURLWithPath: $0).lastPathComponent + " · " } ?? "") + Text(bookmark.host.name)
             }.font(.caption).foregroundStyle(.secondary).lineLimit(1)

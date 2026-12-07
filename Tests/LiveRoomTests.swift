@@ -24,6 +24,18 @@ final class LiveRoomTests: XCTestCase {
         XCTAssertEqual(try LiveEdits(old,l).applied(to:LiveValue.tree(deleted)).design(),deleted)
     }
 
+    func testRichTypingSendsOnlyChangedLayerFieldsAndKeepsCharacterColors() throws {
+        let layer = Layer(kind: .text, name: "Title", x: 0, y: 0, width: 80, height: 40, text: "A")
+        var base = Design()
+        base.boards[0].layers = [layer]
+        var edited = base
+        edited.boards[0].layers[0].readRichText(NSAttributedString(string: "AB", attributes: [.foregroundColor: NSColor.red]))
+        let patch = try XCTUnwrap(LiveEdits.typing(base, edited))
+        XCTAssertEqual(patch.changes.map { $0.path.last }, [.field("text"), .field("textRuns")])
+        XCTAssertEqual(patch.applyingTyping(to: base), edited)
+        XCTAssertEqual(try patch.applied(to: LiveValue.tree(base)).design(), edited)
+    }
+
     func testConcurrentFirstCommentsMergeByID() throws {
         let initial = Design()
         func adding(_ body: String) -> Design {
@@ -168,6 +180,8 @@ final class LiveRoomTests: XCTestCase {
         var seen: RoomCamera?
         let subscription = reviewer.room.followUpdates.sink { seen = $0 }
         defer { subscription.cancel() }
+        let closeWorkspace = makeTestWorkspaceIfNeeded()
+        defer { closeWorkspace?() }
         DocumentTabs.shared.present(reviewer)
         defer { reviewer.close() }
         try await until("Reviewer canvas did not open") { reviewer.viewport.current != nil }

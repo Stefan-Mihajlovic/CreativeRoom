@@ -38,6 +38,25 @@ final class CanvasMetalSceneTests: XCTestCase {
         XCTAssertEqual(gpu.preparedSurfaceCount, count, "Camera changes must never wait for another viewport")
         XCTAssertEqual(gpu.current?.rasterCount, 0)
     }
+    @MainActor func testDrawingDuringSceneReplacementKeepsLastPresentedRevision() async throws {
+        var board = Artboard(layers: [Layer(kind: .rectangle, name: "Card", x: 0, y: 0, width: 60, height: 60)])
+        let gpu = try await prepare(board)
+        let window = NSWindow(contentRect: gpu.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = gpu
+        window.orderFront(nil)
+        defer { window.orderOut(nil) }
+        gpu.draw()
+        XCTAssertEqual(gpu.presentedRevision, 1)
+        board.layers[0].width = 100
+        XCTAssertFalse(gpu.update(board: board, graph: board.scene, revision: 2, excluding: nil, background: "FFFFFF",
+                                  origin: .zero, scale: 1, backingScale: 2, appearance: NSAppearance(named: .aqua)!))
+        gpu.draw()
+        XCTAssertEqual(gpu.presentedRevision, 1)
+        for _ in 0..<100 where gpu.current?.revision != 2 { try await Task.sleep(for: .milliseconds(20)) }
+        gpu.draw()
+        XCTAssertEqual(gpu.presentedRevision, 2)
+    }
+
     @MainActor func testVectorTextGradientsAndClipsMatchReferenceAtMultipleZooms() async throws {
         var frame = Layer(kind: .frame, name: "Clipped", x: 15, y: 12, width: 280, height: 210, fill: "FAFAFA")
         frame.corner = 18
