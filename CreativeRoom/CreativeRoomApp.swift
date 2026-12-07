@@ -3,9 +3,11 @@ import SwiftUI
 
 @main
 struct CreativeRoomApp: App {
-    private let updates = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
-
-    init() { NSWindow.allowsAutomaticWindowTabbing = false; FontLibrary.restore() }
+    init() {
+        NSWindow.allowsAutomaticWindowTabbing = false
+        FontLibrary.restore()
+        ApplicationUpdates.shared.controller.startUpdater()
+    }
 
     var body: some Scene {
         Window("CreativeRoom",id:"projects") {
@@ -22,18 +24,92 @@ struct CreativeRoomApp: App {
          .commands {
              RoomCommands()
              CommandGroup(after: .appInfo) {
-                 CheckForUpdatesButton(controller: updates)
+                 CheckForUpdatesButton(controller: ApplicationUpdates.shared.controller)
              }
          }
     }
 }
 
+@MainActor
+private final class ApplicationUpdates: NSObject, ObservableObject, SPUUpdaterDelegate {
+    static let shared = ApplicationUpdates()
+    private let cacheKey = "CreativeRoom.updateAvailableForInstalledBuild"
+    private let installedBuild = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+    @Published private(set) var available = false
+    lazy var controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: self, userDriverDelegate: nil)
+
+    private override init() {
+        super.init()
+        if let installedBuild {
+            available = UserDefaults.standard.string(forKey: cacheKey) == installedBuild
+        }
+    }
+
+    private func setAvailable(_ value: Bool) {
+        available = value
+        if value {
+            UserDefaults.standard.set(installedBuild, forKey: cacheKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: cacheKey)
+        }
+    }
+
+    func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
+        setAvailable(true)
+    }
+
+    func updaterDidNotFindUpdate(_ updater: SPUUpdater, error: Error) {
+        setAvailable(false)
+    }
+
+    func updater(_ updater: SPUUpdater, userDidMake choice: SPUUserUpdateChoice,
+                 forUpdate item: SUAppcastItem, state: SPUUserUpdateState) {
+        if choice == .skip { setAvailable(false) }
+    }
+}
+
+struct AvailableUpdateButton: View {
+    @ObservedObject private var updates = ApplicationUpdates.shared
+
+    var body: some View {
+        if updates.available {
+            Button {
+                updates.controller.checkForUpdates(nil)
+            } label: {
+                Text("New Update Available")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 11)
+                    .frame(height: 26)
+                    .background(Color(red: 0.40, green: 0.26, blue: 0.80), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .help("View the available update")
+        }
+    }
+}
+
+struct SoftwareUpdateSettings: View {
+    @ObservedObject private var updates = ApplicationUpdates.shared
+
+    var body: some View {
+        if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+           let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
+            LabeledContent("Installed version") { Text("\(version) (build \(build))") }
+        }
+        CheckForUpdatesButton(controller: updates.controller,
+                              title: updates.available ? "View available update…" : "Check for Updates…")
+    }
+}
+
 private struct CheckForUpdatesButton: View {
     let controller: SPUStandardUpdaterController
+    var title = "Check for Updates…"
     @State private var canCheck = false
 
     var body: some View {
-        Button("Check for Updates…") { controller.checkForUpdates(nil) }
+        Button(title) { controller.checkForUpdates(nil) }
             .disabled(!canCheck)
             .onReceive(controller.updater.publisher(for: \.canCheckForUpdates)) { canCheck = $0 }
     }

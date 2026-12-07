@@ -144,6 +144,7 @@ struct Editor: View {
                 if !commentOnly { iconButton("photo.badge.plus", "Import images or videos", importImage) }
                 presentButton(document.workspace == .slides ? "Present slides" : "Present prototype").disabled(screenID == nil)
                 iconButton("sidebar.right", "Toggle inspector") { showInspector.toggle() }
+                AvailableUpdateButton()
             }.padding(.leading,WorkspaceChrome.leading).padding(.trailing,12).frame(height:WorkspaceChrome.height)
             Divider()
             workspace

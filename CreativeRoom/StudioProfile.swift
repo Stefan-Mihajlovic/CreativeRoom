@@ -144,7 +144,10 @@ struct StudioSettingsPage: View {
                         ? AnyLayout(HStackLayout(alignment: .top, spacing: 18))
                         : AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
                     columns {
-                        card("Profile", "person.crop.circle") { ProfileEditor(model: .shared) }
+                        VStack(spacing: 18) {
+                            card("Profile", "person.crop.circle") { ProfileEditor(model: .shared) }
+                            card("Software updates", "arrow.triangle.2.circlepath") { SoftwareUpdateSettings() }
+                        }.frame(maxWidth: .infinity)
                         VStack(spacing: 18) {
                             card("Design chat", "sparkle") {
                                 Picker("AI provider", selection: $provider) {
@@ -162,8 +165,11 @@ struct StudioSettingsPage: View {
                             }
                             card("General", "slider.horizontal.3") {
                                 LoginItemSetting()
-                                TextField("Small nudge", value: $smallNudge, format: .number)
-                                TextField("Large nudge (Shift)", value: $largeNudge, format: .number)
+                                Divider()
+                                Text("Move the selection with the arrow keys")
+                                    .font(.subheadline.weight(.semibold))
+                                nudgeField("Arrow key", value: $smallNudge)
+                                nudgeField("Shift + arrow key", value: $largeNudge)
                             }
                         }.frame(maxWidth: .infinity)
                     }
@@ -173,6 +179,19 @@ struct StudioSettingsPage: View {
             }
         }
         .background(theme.background)
+    }
+
+    private func nudgeField(_ shortcut: String, value: Binding<Double>) -> some View {
+        LabeledContent {
+            HStack(spacing: 6) {
+                TextField(shortcut, value: value, format: .number)
+                    .frame(width: 64)
+                    .accessibilityLabel("\(shortcut) movement in canvas pixels")
+                Text("px").foregroundStyle(.secondary)
+            }
+        } label: {
+            Text(shortcut)
+        }
     }
 
     private func card<Content: View>(_ title: String, _ icon: String, @ViewBuilder content: () -> Content) -> some View {

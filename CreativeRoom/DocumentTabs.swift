@@ -661,6 +661,7 @@ struct ProjectsTab: View {
                     HStack(spacing:0) {
                         DocumentStrip(id:nil)
                         WindowHeaderDrag().frame(height:WorkspaceChrome.height).frame(minWidth:32,maxWidth:.infinity)
+                        AvailableUpdateButton().padding(.trailing, 12)
                     }.padding(.leading,WorkspaceChrome.leading).frame(height:WorkspaceChrome.height)
                     Divider()
                     ProjectHome(selected: $tabs.libraryLocation)
