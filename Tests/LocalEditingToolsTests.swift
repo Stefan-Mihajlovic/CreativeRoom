@@ -78,6 +78,48 @@ final class LocalEditingToolsTests: XCTestCase {
         XCTAssertEqual(art.layers[0].stack?.bottom, 30)
     }
 
+    @MainActor func testPowerPointExportsEditableNotesWithTheirVisibleSlide() async throws {
+        var design = DesignWorkspace.slides.newDocument()
+        func frame(_ notes: String?, visible: Bool = true) -> Layer {
+            var layer = Layer(kind: .frame, name: "Slide", x: 0, y: 0, width: 160, height: 90, fill: "FFFFFF", visible: visible)
+            layer.speakerNotes = notes
+            return layer
+        }
+        let lines = ["  Čuvaj <tekst> & razmake  ", "", "Đak 📝", ""]
+        design.boards[0].layers = [frame(lines.joined(separator: "\r\n")), frame("Hidden notes", visible: false), frame(nil)]
+        design.boards.append(Artboard(layers: [frame("Treći slajd")]))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("SpeakerNotes.pptx")
+        try await SlideExport.write(design, format: .pptx, to: file)
+        let attachment = XCTAttachment(contentsOfFile: file)
+        attachment.name = file.lastPathComponent
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let unzip = Process()
+        unzip.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+        unzip.arguments = ["-q", file.path, "-d", folder.path]
+        try unzip.run()
+        unzip.waitUntilExit()
+        XCTAssertEqual(unzip.terminationStatus, 0)
+
+        func document(_ path: String) throws -> XMLDocument {
+            try XMLDocument(contentsOf: folder.appendingPathComponent("ppt/" + path))
+        }
+        for (number, expected) in [(1, lines), (3, ["Treći slajd"])] {
+            let rels = try document("slides/_rels/slide\(number).xml.rels")
+            let target = try XCTUnwrap(rels.nodes(forXPath: "//*[@Id='notes']/@Target").first?.stringValue)
+            let notes = try document("slides/" + target)
+            let paragraphs = try notes.nodes(forXPath: "//p:sp[p:nvSpPr/p:nvPr/p:ph[@type='body']]/p:txBody/a:p")
+            XCTAssertEqual(paragraphs.map { $0.stringValue ?? "" }, expected)
+            let backLink = try document("notesSlides/_rels/notesSlide\(number).xml.rels")
+            XCTAssertEqual(try backLink.nodes(forXPath: "//*[@Id='slide']/@Target").first?.stringValue, "../slides/slide\(number).xml")
+        }
+        XCTAssertTrue(try document("slides/_rels/slide2.xml.rels").nodes(forXPath: "//*[@Id='notes']").isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("ppt/notesSlides/notesSlide2.xml").path))
+    }
+
     @MainActor func testEditablePowerPointPackageContainsNativeTextAndShape() async throws {
         var doc = DesignWorkspace.slides.newDocument()
         doc.boards[0].layers[1].text = "Prvi & drugi\nČetvrti"

@@ -18,6 +18,7 @@ def main():
     parser.add_argument("notes", type=Path, help="Plain-text release notes")
     parser.add_argument("output", type=Path, help="New directory for the release assets")
     parser.add_argument("--sparkle-bin", type=Path, required=True)
+    parser.add_argument("--build-only", action="store_true", help="Publish a new build of the same marketing version")
     args = parser.parse_args()
     with (args.app / "Contents/Info.plist").open("rb") as source:
         info = plistlib.load(source)
@@ -38,11 +39,12 @@ def main():
         parser.error("The Keychain signing account does not match the public key in this build")
     if args.output.exists():
         parser.error("Choose a new release directory")
-    prefix = f"{RELEASES}/download/v{version}/"
+    release_id = f"{version}-build.{build}" if args.build_only else version
+    prefix = f"{RELEASES}/download/v{release_id}/"
     with tempfile.TemporaryDirectory(dir=args.output.parent) as tmp:
         stage = Path(tmp) / "assets"
         stage.mkdir()
-        dmg = stage / f"CreativeRoom-{version}.dmg"
+        dmg = stage / f"CreativeRoom-{release_id}.dmg"
         subprocess.run([sys.executable, Path(__file__).with_name("build.py"), args.app, dmg], check=True)
         notes = dmg.with_suffix(".txt")
         notes.write_bytes(args.notes.read_bytes())

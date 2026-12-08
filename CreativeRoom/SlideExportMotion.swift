@@ -12,12 +12,14 @@ struct SlideArtwork {
 }
 struct ExportedSlide {
     let size: CGSize
+    let speakerNotes: String?
     let transition: SlideTransition
     let cues: [SlideTimeline.Cue]
     let pictures: [SlideArtwork]
 
     @MainActor init(art: Artboard, slide: Layer, number: Int, images: URL, morphObjects: Bool = false, editable: Bool = false) throws {
         size = art.rect.size
+        speakerNotes = slide.speakerNotes
         transition = slide.slideTransition ?? SlideTransition()
         let timeline = SlideTimeline(art)
         cues = timeline.cues

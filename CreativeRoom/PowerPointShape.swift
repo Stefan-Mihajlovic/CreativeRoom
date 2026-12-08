@@ -27,8 +27,8 @@ enum PowerPointShape {
             s.width < min(layer.width, layer.height)
     }
 
-    private static func escaped(_ text: String) -> String {
-        String(text.unicodeScalars.filter { $0.value >= 32 || [9,10,13].contains($0.value) })
+    static func escaped(_ text: String) -> String {
+        String(text.unicodeScalars.filter { (0x20...0xFFFD).contains($0.value) || $0.value >= 0x10000 || [9, 10, 13].contains($0.value) })
             .replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
     }

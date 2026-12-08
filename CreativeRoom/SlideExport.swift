@@ -161,6 +161,38 @@ enum SlideExport {
         try put("<manifest:manifest xmlns:manifest=\"\(ns)manifest:1.0\" manifest:version=\"1.3\">\(manifest)</manifest:manifest>", at: "META-INF/manifest.xml", in: folder)
     }
 
+    // Notes pages inherit their placeholder positions from a single, printable notes master.
+    private static func notesPage(text: String?, slideSize: CGSize) -> String {
+        let master = text == nil
+        func placeholder(_ id: Int, type: String, name: String, rect: CGRect, body: String = "") -> String {
+            let index = type == "body" ? #" idx="1""# : ""
+            let shape = master ? """
+            <a:xfrm><a:off x="\(Int(rect.minX))" y="\(Int(rect.minY))"/><a:ext cx="\(Int(rect.width))" cy="\(Int(rect.height))"/></a:xfrm>
+            <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+            """ : ""
+            return """
+            <p:sp><p:nvSpPr><p:cNvPr id="\(id)" name="\(name)"/><p:cNvSpPr/><p:nvPr><p:ph type="\(type)"\(index)/></p:nvPr></p:nvSpPr><p:spPr>\(shape)</p:spPr>\(body)</p:sp>
+            """
+        }
+        let normalized = (text ?? "").replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        let paragraphs = normalized.components(separatedBy: "\n").map { line in
+            line.isEmpty ? "<a:p/>" : #"<a:p><a:r><a:t xml:space="preserve">\#(PowerPointShape.escaped(line))</a:t></a:r></a:p>"#
+        }.joined()
+        let previewRect = fit(slideSize, in: CGSize(width: 5_943_600, height: 3_657_600)).offsetBy(dx: 457_200, dy: 457_200)
+        let preview = placeholder(2, type: "sldImg", name: "Slide Image", rect: previewRect)
+        let notes = placeholder(3, type: "body", name: "Notes", rect: CGRect(x: 457_200, y: 4_572_000, width: 5_943_600, height: 4_114_800),
+                                body: "<p:txBody><a:bodyPr/><a:lstStyle/>\(paragraphs)</p:txBody>")
+        let root = master ? "notesMaster" : "notes"
+        let colors = master
+            ? #"<p:clrMap accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" bg1="lt1" bg2="lt2" folHlink="folHlink" hlink="hlink" tx1="dk1" tx2="dk2"/>"#
+            : "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>"
+        return """
+        <p:\(root) xmlns:p="\(ppt)" xmlns:a="\(drawing)"><p:cSld><p:spTree>
+        <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>
+        \(preview)\(notes)</p:spTree></p:cSld>\(colors)</p:\(root)>
+        """
+    }
+
     private static func makePPTX(_ pages: [ExportedSlide], size: CGSize, folder: URL, images: URL) throws {
         // The bundled blank master supplies the theme, layout and their static relationships.
         guard let master = Bundle.main.url(forResource: "PresentationMaster", withExtension: "zip") else { throw CocoaError(.fileNoSuchFile) }
@@ -178,6 +210,16 @@ enum SlideExport {
         var ids = "", links = relationship("master", "slideMaster", "slideMasters/slideMaster1.xml")
         var types = override("theme/theme1.xml", "theme") + override("presentation.xml", "presentationml.presentation.main")
             + override("slideLayouts/slideLayout1.xml", "presentationml.slideLayout") + override("slideMasters/slideMaster1.xml", "presentationml.slideMaster")
+        var notesMasterID = ""
+        if pages.contains(where: { $0.speakerNotes?.isEmpty == false }) {
+            let path = "notesMasters/notesMaster1.xml"
+            notesMasterID = #"<p:notesMasterIdLst><p:notesMasterId r:id="notesMaster"/></p:notesMasterIdLst>"#
+            links += relationship("notesMaster", "notesMaster", path)
+            types += override(path, "presentationml.notesMaster")
+            try put(notesPage(text: nil, slideSize: size), at: "ppt/" + path, in: folder)
+            try put(relationships(relationship("theme", "theme", "../theme/theme1.xml")),
+                    at: "ppt/notesMasters/_rels/notesMaster1.xml.rels", in: folder)
+        }
         for (index, page) in pages.enumerated() {
             let number = index + 1, rect = fit(page.size, in: size)
             let filename = "slide\(number).xml"
@@ -185,6 +227,16 @@ enum SlideExport {
             links += relationship("slide\(number)", "slide", "slides/" + filename)
             types += override("slides/" + filename, "presentationml.slide")
             var slideRels = relationship("layout", "slideLayout", "../slideLayouts/slideLayout1.xml")
+            if let notes = page.speakerNotes, !notes.isEmpty {
+                let notesName = "notesSlide\(number).xml"
+                let path = "notesSlides/" + notesName
+                slideRels += relationship("notes", "notesSlide", "../" + path)
+                types += override(path, "presentationml.notesSlide")
+                try put(notesPage(text: notes, slideSize: size), at: "ppt/" + path, in: folder)
+                let notesRels = relationship("slide", "slide", "../slides/" + filename)
+                    + relationship("master", "notesMaster", "../notesMasters/notesMaster1.xml")
+                try put(relationships(notesRels), at: "ppt/notesSlides/_rels/" + notesName + ".rels", in: folder)
+            }
             var pictures = ""
             for (i, picture) in page.pictures.enumerated() {
                 let scale = rect.width / page.size.width
@@ -216,7 +268,7 @@ enum SlideExport {
         try put(relationships(relationship("office", "officeDocument", "ppt/presentation.xml")), at: "_rels/.rels", in: folder)
         try put(relationships(links), at: "ppt/_rels/presentation.xml.rels", in: folder)
         try put("""
-        <p:presentation xmlns:p="\(ppt)" xmlns:r="\(rel)"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="master"/></p:sldMasterIdLst><p:sldIdLst>\(ids)</p:sldIdLst><p:sldSz cx="\(emu(size.width))" cy="\(emu(size.height))"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>
+        <p:presentation xmlns:p="\(ppt)" xmlns:r="\(rel)"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="master"/></p:sldMasterIdLst>\(notesMasterID)<p:sldIdLst>\(ids)</p:sldIdLst><p:sldSz cx="\(emu(size.width))" cy="\(emu(size.height))"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>
         """, at: "ppt/presentation.xml", in: folder)
         try put("""
         <Types xmlns="\(package)/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>\(types)</Types>
