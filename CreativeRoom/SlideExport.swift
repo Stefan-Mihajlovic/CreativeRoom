@@ -97,7 +97,9 @@ enum SlideExport {
 
     @MainActor static func libreOffice() -> URL? {
         let bundle = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "org.libreoffice.script")
-        let candidates: [String?] = [bundle?.appendingPathComponent("Contents/MacOS/soffice").path,
+        let privateEngine = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("CreativeRoom/Converters/LibreOfficeDev.app/Contents/MacOS/soffice")
+        let candidates: [String?] = [bundle?.appendingPathComponent("Contents/MacOS/soffice").path, privateEngine?.path,
                           "/Applications/LibreOffice.app/Contents/MacOS/soffice", "/opt/homebrew/bin/soffice", "/usr/local/bin/soffice"]
         let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
         return (candidates.compactMap { $0 } + path.split(separator: ":").map { String($0) + "/soffice" })

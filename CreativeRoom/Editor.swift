@@ -89,6 +89,8 @@ struct Editor: View {
     @State private var dropMark: LayerDropSlot?
     @State private var selectionAnchor: UUID?
     @State private var exportingSlides = false
+    @State private var slideSelectionAnchor: UUID?
+    @AppStorage("CreativeRoom.showSpeakerNotes") private var showSpeakerNotes = true
     @State private var errorMessage: String?
     @State private var confirmDeleteBoard = false
     @State private var individualCornersOpen = false
@@ -145,7 +147,7 @@ struct Editor: View {
                     iconButton("cube.transparent", "Mockup Studio") { mockupStudioOpen = true }.disabled(devMode)
                 }
                 iconButton("sidebar.left", "Toggle layers") { showLayers.toggle() }
-                if !commentOnly { iconButton("photo.badge.plus", "Import images or videos", importImage) }
+                if !commentOnly { iconButton("photo.badge.plus", "Import media or documents", importImage).disabled(devMode) }
                 presentButton(document.workspace == .slides ? "Present slides" : "Present prototype").disabled(screenID == nil)
                 iconButton("sidebar.right", "Toggle inspector") { showInspector.toggle() }
                 AvailableUpdateButton()
@@ -632,6 +634,7 @@ struct Editor: View {
                 Button("Slide overview…") { documentTool = .slides }
                 Button("Insert slide number") { insertSlideNumber() }.disabled(screenID == nil)
                 Button("Number all slides") { insertSlideNumber(all: true) }
+                Toggle("Show speaker notes when presenting", isOn: $showSpeakerNotes)
                 Button("Present with speaker notes") { present(withNotes: true) }.disabled(screenID == nil)
             }
         } label: { Image(systemName: "wrench.and.screwdriver") }
@@ -692,7 +695,7 @@ struct Editor: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(board.slides) { slide in
-                        Button { selection = [slide.id]; fit(true) } label: {
+                        Button { selectNavigatorSlide(slide.id) } label: {
                             Label(slide.name, systemImage: "rectangle.on.rectangle").lineLimit(1)
                                 .padding(5).frame(maxWidth: .infinity, alignment: .leading)
                                 .background(selection.contains(slide.id) ? accent.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 4))
@@ -704,6 +707,22 @@ struct Editor: View {
                 }
             }.frame(maxHeight: min(150, CGFloat(board.slides.count) * 30))
         }.padding(.horizontal, 15)
+    }
+
+    private func selectNavigatorSlide(_ id: UUID) {
+        let ids = board.slides.map(\.id)
+        if NSEvent.modifierFlags.contains(.shift), let anchor = slideSelectionAnchor,
+           let a = ids.firstIndex(of: anchor), let b = ids.firstIndex(of: id) {
+            selection = Set(ids[min(a,b)...max(a,b)])
+        } else if NSEvent.modifierFlags.contains(.command) {
+            selection.formIntersection(ids)
+            if !selection.insert(id).inserted { selection.remove(id) }
+            slideSelectionAnchor = id
+        } else {
+            selection = [id]
+            slideSelectionAnchor = id
+        }
+        if !selection.isEmpty { fit(true) }
     }
 
     private func moveSlide(_ id: UUID, by offset: Int) {
@@ -720,7 +739,10 @@ struct Editor: View {
         }
     }
 
-    private func exportSlides(_ format: SlideFormat) { exportSlides(format, selection: nil) }
+    private func exportSlides(_ format: SlideFormat) {
+        let slideIDs = selection.intersection(board.slides.map(\.id))
+        exportSlides(format, selection: slideIDs.isEmpty ? nil : slideIDs)
+    }
     private func exportSlides(_ format: SlideFormat, selection: Set<UUID>?) {
         guard !exportingSlides else { return }
         let converter = format == .ppt ? SlideExport.libreOffice() : nil
@@ -730,6 +752,10 @@ struct Editor: View {
         }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(filenameExtension: format.rawValue) ?? .data]
+        if let selection {
+            let count = document.boards.flatMap(\.slides).filter { $0.visible && selection.contains($0.id) }.count
+            panel.message = count == 1 ? "Exporting 1 selected slide" : "Exporting \(count) selected slides"
+        }
         panel.nameFieldStringValue = title + "." + format.rawValue
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let snapshot = selection.map(document.exportingSlides) ?? document
@@ -741,7 +767,10 @@ struct Editor: View {
         }
     }
 
-    private func present() { present(withNotes: false) }
+    private func present() {
+        let hasNotes = document.boards.contains { $0.slides.contains { $0.visible && $0.speakerNotes?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false } }
+        present(withNotes: showSpeakerNotes && hasNotes)
+    }
     private func present(withNotes: Bool) {
         if document.workspace == .slides {
             let slides = board.slides.filter(\.visible)
@@ -1943,12 +1972,12 @@ struct Editor: View {
     private func importImage() {
         guard !commentOnly else { return }
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.image,.movie]
+        panel.allowedContentTypes = [.image,.movie] + CanvasDocumentImport.contentTypes
         panel.allowsMultipleSelection = true
         if panel.runModal() == .OK { importMedia(panel.urls, at:nil) }
     }
     private func importMedia(_ urls: [URL], at point: CGPoint?) {
-        guard !commentOnly else { return }
+        guard !commentOnly, !devMode else { return }
         let pageID = board.id, graph = self.scene
         let current = selection.count == 1 ? selection.first.flatMap { graph.byID[$0] } : nil
         let parent = point.map { graph.frame(at:$0) } ?? (current?.layer.kind == .frame ? current?.id : current?.layer.parentID)
@@ -1956,9 +1985,18 @@ struct Editor: View {
         let area = frame ?? graph.bounds()
         let anchor = point ?? (area.isNull ? .zero : CGPoint(x:area.midX,y:area.midY))
         Task { @MainActor in
+            var documentLayers = [Layer]()
+            let bounds = graph.bounds()
+            var origin = point ?? (bounds.isNull ? .zero : CGPoint(x: bounds.maxX + 96, y: bounds.minY))
             var placed = [Layer](), errors = [String]()
             for url in urls {
                 do {
+                    if CanvasDocumentImport.supports(url) {
+                        let layers = try await CanvasDocumentImport.layers(from: url, at: origin)
+                        documentLayers.append(contentsOf: layers)
+                        if let last = layers.last(where: { $0.parentID == nil }) { origin.y = last.rect.maxY + 96 }
+                        continue
+                    }
                     var layer = try await MediaImport.layer(url)
                     let ratio = frame.map { min(1,$0.width/layer.width,$0.height/layer.height) } ?? 1
                     layer.width *= ratio; layer.height *= ratio
@@ -1967,11 +2005,16 @@ struct Editor: View {
                     placed.append(layer)
                 } catch { errors.append(url.lastPathComponent + ": " + error.localizedDescription) }
             }
-            if !placed.isEmpty, var page = document.boards.first(where:{ $0.id == pageID }) {
+            if !placed.isEmpty || !documentLayers.isEmpty, var page = document.boards.first(where:{ $0.id == pageID }) {
                 let destination = page.layers.contains(where:{ $0.id == parent }) ? parent : nil
                 for layer in placed { page.place(layer,in:destination) }
-                updateBoard(page)
-                if pageID == board.id { selection = Set(placed.map(\.id)).intersection(board.layers.map(\.id)); tool = .select; focusRequest = UUID() }
+                page.layers.append(contentsOf: documentLayers)
+                if commitBoard(page), pageID == board.id {
+                    selection = Set((placed + documentLayers.filter { $0.parentID == nil }).map(\.id))
+                    tool = .select
+                    focusRequest = UUID()
+                    if point == nil && !documentLayers.isEmpty { fit(true) }
+                }
             }
             if !errors.isEmpty { errorMessage = errors.joined(separator:"\n") }
         }

@@ -32,6 +32,11 @@ def main():
         parser.error("This bundle still contains the retired shader runtime. Build in a clean DerivedData directory.")
     if not (contents / "Resources/LICENSE").is_file():
         parser.error("Expected the GPL license in the release bundle")
+    for arch in ("arm64", "x86_64"):
+        helper = contents / "MacOS" / f"document-import-{arch}"
+        if not helper.is_file():
+            parser.error(f"Missing release importer: {helper.name}")
+        subprocess.run(["lipo", helper, "-verify_arch", arch], check=True)
     public_key = subprocess.check_output(
         [args.sparkle_bin / "generate_keys", "--account", ACCOUNT, "-p"], text=True
     ).strip()

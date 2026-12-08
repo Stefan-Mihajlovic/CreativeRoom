@@ -31,7 +31,24 @@ enum FontLibrary {
     // File names and licenses refer to the same Google Fonts tree as the bundled catalog.
     private static let upstream = URL(string: "https://raw.githubusercontent.com/google/fonts/86aced91de05cd4f96a06838124cca45be337b2b")!
 
-    static func restore() {
+    @MainActor static var wordApp: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.microsoft.Word") }
+
+    @MainActor static func restore() {
+        if let directory = wordApp?.appendingPathComponent("Contents/Resources/DFonts"),
+           let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+            let fonts = files.filter { ["ttf", "ttc", "otf"].contains($0.pathExtension.lowercased()) }
+            CTFontManagerRegisterFontURLs(fonts as CFArray, .process, true, nil)
+        }
+        // Use the same metric-compatible Office faces when reopening imported slides.
+        if let engine = SlideExport.libreOffice()?.resolvingSymlinksInPath() {
+            let fonts = engine.deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Resources/fonts/truetype")
+            let faces = (try? FileManager.default.contentsOfDirectory(at: fonts, includingPropertiesForKeys: nil)) ?? []
+            for file in faces where ["Carlito", "Caladea", "Liberation"].contains(where: file.lastPathComponent.hasPrefix)
+                && file.pathExtension.lowercased() == "ttf" {
+                CTFontManagerRegisterFontsForURL(file as CFURL, .process, nil)
+            }
+        }
         if let roboto = Bundle.main.url(forResource: "Roboto", withExtension: "ttf") {
             CTFontManagerRegisterFontsForURL(roboto as CFURL, .process, nil)
         }

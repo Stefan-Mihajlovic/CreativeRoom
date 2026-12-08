@@ -209,7 +209,7 @@ struct RoomCommands: Commands {
             Button("New Slide Deck") { tabs.new(DesignWorkspace.slides.newDocument()) }
             Button("New Vector Artwork") { tabs.new(DesignWorkspace.vector.newDocument()) }
             Button("Open…") {
-                let panel = NSOpenPanel(); panel.allowedContentTypes = Design.readableContentTypes
+                let panel = NSOpenPanel(); panel.allowedContentTypes = Design.readableContentTypes + CanvasDocumentImport.contentTypes
                 if panel.runModal() == .OK, let url = panel.url {
                     Task { @MainActor in
                         do { try await tabs.open(url) } catch { NSApp.presentError(error) }
@@ -262,7 +262,7 @@ struct RoomCommands: Commands {
                     }
                 }
             }
-            Button("Import Images or Videos…") { actions?.importImage() }.keyboardShortcut("i", modifiers: [.command, .shift]).disabled(actions == nil)
+            Button("Import Media or Documents…") { actions?.importImage() }.keyboardShortcut("i", modifiers: [.command, .shift]).disabled(actions == nil)
             Button("Export as PNG…") { actions?.exportPNG() }.keyboardShortcut("e", modifiers: [.command, .shift]).disabled(actions == nil)
         }
         CommandGroup(after: .sidebar) {

@@ -175,6 +175,21 @@ enum WorkspaceChrome {
         } catch { NSApp.presentError(error) }
     }
     func open(_ url:URL) async throws {
+        if CanvasDocumentImport.supports(url) {
+            if let workspaceWindow { workspaceWindow.makeKeyAndOrderFront(nil) } else { openLibrary?() }
+            let layers = try await CanvasDocumentImport.layers(from: url)
+            let name = url.deletingPathExtension().lastPathComponent
+            var design = Design()
+            design.workspace = CanvasDocumentImport.isPresentation(url) ? .slides : nil
+            design.boards = [Artboard(name: name, layers: layers)]
+            let doc = try RoomDocument(type: design.nativeType.identifier)
+            doc.displayName = name
+            doc.loadTemplate(design)
+            doc.updateChangeCount(.changeDone)
+            NSDocumentController.shared.addDocument(doc)
+            present(doc)
+            return
+        }
         let (document,_) = try await NSDocumentController.shared.openDocument(withContentsOf:url,display:false)
         guard let doc = document as? RoomDocument else { throw CocoaError(.fileReadUnknown) }
         present(doc)
@@ -672,7 +687,8 @@ struct ProjectsTab: View {
                     ProjectHome(selected: $tabs.libraryLocation)
                 }
             }
-        }.frame(minWidth:860,minHeight:540).ignoresSafeArea(.container,edges:.top)
+        }.overlay(alignment: .top) { DocumentImportIndicator() }
+         .frame(minWidth:860,minHeight:540).ignoresSafeArea(.container,edges:.top)
          .background { HomeHost() }
          .sheet(isPresented:$joins.presented) { JoinRoomSheet(joins.suggestion) }
         .onAppear { let open = openWindow; tabs.openLibrary = { open(id:"projects") } }

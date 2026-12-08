@@ -13,21 +13,39 @@ struct TextRun: Codable, Equatable {
     var tracking: Double = 0
     var weight: Double?
     var systemBold: Bool?
+    var italic: Bool?
+    var strokePercent: Double?
 
-    var font: NSFont {
-        let base = NSFont(name: fontName, size: size) ?? NSFont.systemFont(ofSize: size, weight: systemBold == true ? .bold : .regular)
-        guard let weight else { return base }
-        let descriptor = base.fontDescriptor.addingAttributes([.variation: [NSNumber(value: 0x77676874): weight]])
-        return NSFont(descriptor: descriptor, size: size) ?? base
+    var face: (font: NSFont, stroke: Double) {
+        var base = NSFont(name: fontName, size: size) ?? NSFont.systemFont(ofSize: size, weight: systemBold == true ? .bold : .regular)
+        var stroke = strokePercent ?? 0
+        if systemBold == true && !NSFontManager.shared.traits(of: base).contains(.boldFontMask) {
+            // PowerPoint emboldens an explicitly named face in place, preserving its advances.
+            if italic != nil, fontName.caseInsensitiveCompare(base.displayName ?? "") == .orderedSame,
+               fontName.caseInsensitiveCompare(base.familyName ?? "") != .orderedSame {
+                stroke = -3
+            } else {
+                base = NSFontManager.shared.convert(base, toHaveTrait: .boldFontMask)
+            }
+        }
+        if italic == true { base = NSFontManager.shared.convert(base, toHaveTrait: .italicFontMask) }
+        if let weight {
+            let descriptor = base.fontDescriptor.addingAttributes([.variation: [NSNumber(value: 0x77676874): weight]])
+            base = NSFont(descriptor: descriptor, size: size) ?? base
+        }
+        return (base, stroke)
     }
 
-    var valid: Bool { weight?.isFinite != false && (0...1).contains(opacity ?? 1) && location >= 0 && length >= 0 && location < Int.max-length && size.isFinite && (1...2048).contains(size) && tracking.isFinite }
+    var font: NSFont { face.font }
+
+    var valid: Bool { strokePercent?.isFinite != false && weight?.isFinite != false && (0...1).contains(opacity ?? 1) && location >= 0 && length >= 0 && location < Int.max-length && size.isFinite && (1...2048).contains(size) && tracking.isFinite }
 }
 extension Layer {
     var attributedText: NSAttributedString {
         let result = NSMutableAttributedString(string:text,attributes:textAttributes())
         for run in textRuns ?? [] where run.valid && run.location+run.length <= result.length {
-            result.addAttributes([.font:run.font,
+            let face = run.face
+            result.addAttributes([.font:face.font, .strokeWidth:face.stroke,
                                   .foregroundColor:NSColor(hex:run.color).withAlphaComponent(run.opacity ?? 1),.underlineStyle:run.underline,
                                   .strikethroughStyle:run.strike,.kern:run.tracking],range:NSRange(location:run.location,length:run.length))
         }
@@ -44,7 +62,8 @@ extension Layer {
                                 underline:attributes[.underlineStyle] as? Int ?? 0,strike:attributes[.strikethroughStyle] as? Int ?? 0,
                                 tracking:attributes[.kern] as? Double ?? 0,
                                 weight: font.axisWeight,
-                                systemBold: font.fontName.hasPrefix(".") && NSFontManager.shared.traits(of: font).contains(.boldFontMask) ? true : nil))
+                                systemBold: font.fontName.hasPrefix(".") && NSFontManager.shared.traits(of: font).contains(.boldFontMask) ? true : nil,
+                                strokePercent: attributes[.strokeWidth] as? Double))
         }
         textRuns = runs.isEmpty ? nil : runs
     }
@@ -79,7 +98,7 @@ extension Layer {
         let face = attributes[.font] as? NSFont ?? font
         style.fontName = face.fontName.hasPrefix(".") ? nil : face.fontName
         style.fontSize = face.pointSize
-        style.bold = NSFontManager.shared.traits(of: face).contains(.boldFontMask)
+        style.bold = NSFontManager.shared.traits(of: face).contains(.boldFontMask) || (attributes[.strokeWidth] as? Double ?? 0) < 0
         var settings = typography
         settings.tracking = attributes[.kern] as? Double ?? 0
         settings.weight = face.axisWeight
@@ -101,6 +120,7 @@ extension Layer {
             change(&new)
             if old.fontName != new.fontName || old.bold != new.bold || old.typography.weight != new.typography.weight || old.fontSize != new.fontSize {
                 result.addAttribute(.font, value: new.font, range: range)
+                if old.fontName != new.fontName || old.bold != new.bold { result.removeAttribute(.strokeWidth, range: range) }
             }
             if old.typography.tracking != new.typography.tracking {
                 result.addAttribute(.kern, value: new.typography.tracking, range: range)

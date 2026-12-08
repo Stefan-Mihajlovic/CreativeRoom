@@ -1,4 +1,5 @@
 import XCTest
+import PDFKit
 import AppKit
 @testable import CreativeRoom
 
@@ -165,5 +166,102 @@ extension LocalEditingToolsTests {
             let advance = abs(tight[0].lowerBound - tight[1].lowerBound)
             XCTAssertEqual(Double(advance), size * percent / 100, accuracy: 3)
         }
+    }
+}
+
+extension LocalEditingToolsTests {
+    @MainActor func testPDFImportJoinsAdjacentTextAtItsBaselineWithoutCrossingColumns() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        var box = CGRect(x: 0, y: 0, width: 350, height: 120)
+        let context = try XCTUnwrap(CGContext(url as CFURL, mediaBox: &box, nil))
+        context.beginPDFPage(nil)
+        let font = try XCTUnwrap(NSFont(name: "Helvetica", size: 18))
+        func draw(_ string: String, x: CGFloat, y: CGFloat) -> CGFloat {
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: string, attributes: [.font: font]))
+            context.textPosition = CGPoint(x: x, y: y)
+            CTLineDraw(line, context)
+            return CTLineGetTypographicBounds(line, nil, nil, nil)
+        }
+        let width = draw("Va", x: 15, y: 85)
+        _ = draw("ša platforma", x: 15 + width, y: 85)
+        _ = draw("Druga kolona", x: 200, y: 85)
+        _ = draw("16", x: 15, y: 48)
+        context.endPDFPage()
+        context.closePDF()
+
+        let layers = try await CanvasDocumentImport.layers(from: url)
+        let lines = layers.filter { $0.kind == .text }
+        XCTAssertEqual(lines.map { $0.text.trimmingCharacters(in: .whitespaces) }, ["Vaša platforma", "Druga kolona", "16"])
+        for (line, baseline) in zip(lines, [35.0, 35.0, 72.0]) {
+            XCTAssertEqual(line.textResizing, .autoWidth)
+            let rect = line.textDrawingRect
+            let glyphs = GlyphLayout(line.attributedText, width: rect.width)
+            XCTAssertEqual(glyphs.layout.location(forGlyphAt: 0).y + rect.minY, baseline, accuracy: 0.1)
+            XCTAssertEqual(glyphs.layout.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil),
+                           glyphs.layout.lineFragmentRect(forGlyphAt: NSMaxRange(glyphs.range)-1, effectiveRange: nil))
+        }
+        var narrow = try XCTUnwrap(lines.last)
+        narrow.width = 5 // Older files stored the width of the ink alone.
+        XCTAssertGreaterThanOrEqual(narrow.textDrawingRect.width, narrow.measuredTextSize.width)
+    }
+
+    @MainActor func testDocumentImportPreservesVisibleCropRotationAndFrameOrder() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("Two pages.pdf")
+        var box = CGRect(x: 0, y: 0, width: 120, height: 90)
+        let raw = NSMutableData()
+        let consumer = try XCTUnwrap(CGDataConsumer(data: raw))
+        let context = try XCTUnwrap(CGContext(consumer: consumer, mediaBox: &box, nil))
+        // The second page contains ink only inside the offset crop box.
+        for rect in [box, CGRect(x: 60, y: 40, width: 50, height: 35)] {
+            context.beginPDFPage(nil)
+            context.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
+            context.fill(rect)
+            context.endPDFPage()
+        }
+        context.closePDF()
+        let pdf = try XCTUnwrap(PDFDocument(data: raw as Data))
+        let second = try XCTUnwrap(pdf.page(at: 1))
+        second.setBounds(CGRect(x: 60, y: 40, width: 50, height: 35), for: .cropBox)
+        second.rotation = 90
+        XCTAssertTrue(pdf.write(to: url))
+        let layers = try await CanvasDocumentImport.layers(from: url, at: CGPoint(x: 24, y: 18))
+        XCTAssertEqual(layers.count, 4)
+        XCTAssertEqual(layers[0].rect, CGRect(x: 24, y: 18, width: 120, height: 90))
+        XCTAssertEqual(layers[2].rect, CGRect(x: 24, y: 204, width: 35, height: 50))
+        XCTAssertEqual(layers[1].parentID, layers[0].id)
+        XCTAssertEqual(layers[3].parentID, layers[2].id)
+        XCTAssertEqual(layers[3].kind, .rectangle)
+        XCTAssertEqual(layers[3].fill, "FF0000")
+        XCTAssertEqual(layers[3].rect, CGRect(x: 0, y: 0, width: 35, height: 50))
+        var design = Design()
+        design.boards[0].layers = layers
+        XCTAssertEqual(try Design.decode(design.encoded()).boards[0].slides.map(\.name), ["Two pages · Page 1", "Two pages · Page 2"])
+    }
+
+    @MainActor func testPowerPointImportConvertsEachSlideToAFrame() async throws {
+        guard SlideExport.libreOffice() != nil else { throw XCTSkip("Requires LibreOffice") }
+        var deck = DesignWorkspace.slides.newDocument()
+        let slide = deck.boards[0].addSlide()
+        let index = try XCTUnwrap(deck.boards[0].layers.firstIndex { $0.id == slide })
+        deck.boards[0].layers[index].speakerNotes = "Beleške za drugi slajd."
+        deck.boards[0].layers[index].slideTransition = SlideTransition(kind: .push, direction: .right, duration: 760)
+        let excluded = deck.boards[0].addSlide()
+        let ids = Set(deck.boards[0].slides.map(\.id)).subtracting([excluded])
+        deck = deck.exportingSlides(ids)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pptx")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try await SlideExport.write(deck, format: .pptx, to: url)
+        let layers = try await CanvasDocumentImport.layers(from: url)
+        let frames = layers.filter { $0.parentID == nil }
+        XCTAssertEqual(frames.count, 2)
+        XCTAssertTrue(frames.allSatisfy { $0.kind == .frame && abs($0.width / $0.height - 16.0 / 9.0) < 0.01 })
+        XCTAssertTrue(layers.contains { $0.kind == .text && $0.text == "Slide title" })
+        XCTAssertEqual(frames.last?.speakerNotes, "Beleške za drugi slajd.")
+        XCTAssertEqual(frames.last?.slideTransition, SlideTransition(kind: .push, direction: .right, duration: 760))
+        XCTAssertTrue(Artboard.validLayers(layers))
     }
 }

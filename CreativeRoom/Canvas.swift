@@ -272,7 +272,7 @@ final class DrawingView: NSView {
     var dropMedia: ([URL], CGPoint) -> Void = { _,_ in }
     private func mediaURLs(_ sender: NSDraggingInfo) -> [URL] {
         let urls = sender.draggingPasteboard.readObjects(forClasses:[NSURL.self],options:[.urlReadingFileURLsOnly:true]) as? [URL] ?? []
-        return urls.filter { MediaImport.type($0) != nil }
+        return urls.filter { MediaImport.type($0) != nil || CanvasDocumentImport.supports($0) }
     }
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { mediaURLs(sender).isEmpty ? [] : .copy }
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {

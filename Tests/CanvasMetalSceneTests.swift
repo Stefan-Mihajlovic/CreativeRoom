@@ -116,6 +116,24 @@ final class CanvasMetalSceneTests: XCTestCase {
         XCTAssertGreaterThan(darkPixels, 200)
     }
 
+    @MainActor func testFractionalImageBoundaryDoesNotDrawItsMipAverageOverTransparentPixels() async throws {
+        let source = Artboard(width: 160, height: 80, transparent: true, layers: [
+            Layer(kind: .rectangle, name: "Inset", x: 12, y: 10, width: 136, height: 60, fill: "FFFFFF")])
+        var image = Layer(kind: .image, name: "Transparent margins", x: 20, y: 10608, width: 160, height: 80)
+        image.setFills([LayerPaint(image: try BoardRenderer.png(source), stretch: true)])
+        let page = Artboard(transparent: true, layers: [image])
+        let gpu = try await prepare(page)
+        for phase: CGFloat in [0.15, 0.45, 0.75] {
+            let origin = CGPoint(x: 8 + phase, y: 8 - image.y * 1.45 + phase)
+            let rendered = try XCTUnwrap(gpu.readback(size: CGSize(width: 300, height: 150), origin: origin, scale: 1.45))
+            let bitmap = NSBitmapImageRep(cgImage: rendered)
+            for x in [37, 38, 267, 268, 269] {
+                XCTAssertLessThan(try XCTUnwrap(bitmap.colorAt(x: x, y: 46)).alphaComponent, 0.02)
+            }
+            XCTAssertGreaterThan(try XCTUnwrap(bitmap.colorAt(x: 100, y: 46)).alphaComponent, 0.95)
+        }
+    }
+
     @MainActor func testNativeImageTextureAndEffectGroupKeepCompleteCoverage() async throws {
         let source = Artboard(width: 80, height: 80, background: "FFFFFF", layers: [
             Layer(kind: .rectangle, name: "Red", x: 0, y: 0, width: 40, height: 40, fill: "FF0000"),

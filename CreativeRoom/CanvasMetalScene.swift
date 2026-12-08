@@ -158,7 +158,11 @@ struct CanvasMetalScene {
                         continue
                     }
                     if parts[key] == nil { parts[key] = CGMutablePath(); order.append(key) }
-                    parts[key]?.addPath(path)
+                    let width = storage.attribute(.strokeWidth, at: character, effectiveRange: nil) as? Double ?? 0
+                    if width < 0 {
+                        let edge = path.copy(strokingWithWidth: -width * font.pointSize / 100, lineCap: .round, lineJoin: .round, miterLimit: 2)
+                        parts[key]?.addPath(path.union(edge))
+                    } else { parts[key]?.addPath(path) }
                 }
             }
             guard !unsupported else { return nil }
@@ -380,8 +384,10 @@ final class CanvasMetalPainter {
             // Keep UV derivatives continuous across tile boundaries; applying
             // fract before sampling would pick a blurry mip at every seam.
             if (kind == 6) return image.sample(tile, v.uv) * alpha;
-            if (any(v.uv < 0) || any(v.uv > 1)) return float4(0);
-            return image.sample(s, v.uv) * alpha;
+            // Sample before testing coverage. Implicit mip derivatives are undefined
+            // in divergent control flow, producing a stripe of the last mip level.
+            float4 pixel = image.sample(s, v.uv);
+            return (any(v.uv < 0) || any(v.uv > 1)) ? float4(0) : pixel * alpha;
         }
         float4 color = p[2];
         if (kind != 0) {

@@ -248,13 +248,16 @@ struct Layer: Identifiable, Codable, Equatable {
 
     /// Origin of the first line and enough room to draw the full paragraph, in parent coordinates.
     var textDrawingRect: CGRect {
-        let lineBlockHeight = textExtent(wrappingAt: max(1, width)).height
+        let automatic = textResizing == .autoWidth
+        let measured = textExtent(wrappingAt: automatic ? .greatestFiniteMagnitude : max(1, width))
+        let drawingWidth = automatic ? max(width, ceil(measured.width) + 2) : width
+        let lineBlockHeight = measured.height
         let offset = typography.resolvedVerticalAlignment.offset(for: height - lineBlockHeight)
         // TextKit takes all negative leading from above the baseline. Distribute it
         // across both sides of the line box so tightly spaced text stays centered.
         let natural = NSLayoutManager().defaultLineHeight(for: font)
         let shift = resolvedLineHeight > 0 ? max(0, natural - resolvedLineHeight) / 2 : 0
-        return CGRect(x: x, y: y + offset + shift, width: width, height: ceil(lineBlockHeight) + 1)
+        return CGRect(x: x, y: y + offset + shift, width: drawingWidth, height: ceil(lineBlockHeight) + 1)
     }
 
     var textInkBounds: CGRect {

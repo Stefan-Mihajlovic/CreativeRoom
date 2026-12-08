@@ -16,6 +16,8 @@
 | Mockup Studio | Place a design on a device, adjust its materials and lighting, then export the rendered scene. |
 | Live collaboration | Invite another Mac into a document to edit together and leave comments on the canvas. |
 
+Drag a PDF, Word document, or PowerPoint deck onto the canvas, or choose **Open With → CreativeRoom** in Finder. Each page or slide becomes a frame with editable text and artwork where the file format allows. PDF import works out of the box. PowerPoint and legacy Office import use a local LibreOffice installation. DOCX can also use Microsoft Word to preserve its pagination.
+
 Open the editable welcome design in **Getting Started** or explore the [Mobile UI Kit](Examples/Mobile%20UI%20Kit.creativeroom). The [editor guide](docs/Editor-guide.md) covers keyboard shortcuts, document formats, collaboration and export.
 
 ## Install and update

@@ -136,7 +136,9 @@
 		DF808A0CDE334B76C8B391C9 /* MockupStudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = F58695C7437C226945C199F9 /* MockupStudio.swift */; };
 		DFE16A77AA40AB646E03BB78 /* ChatGPTDesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4665E896EEF2D497853DF54 /* ChatGPTDesignTests.swift */; };
 		E273761026DD4DAAAF08389F /* RichText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39ED2EE9EC378A26692031EB /* RichText.swift */; };
+		E3B6ADF5B0E4620951CE1B92 /* DocumentImporter in Resources */ = {isa = PBXBuildFile; fileRef = 85F0D467A335C279162177C5 /* DocumentImporter */; };
 		E4939B760F916DA48884FEA9 /* SlideMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55B310773F8E6DDBDBE4946 /* SlideMotion.swift */; };
+		E4967C6C3D0B6701B338E2D7 /* CanvasDocumentImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 032BAA10B9EE830001CA2114 /* CanvasDocumentImport.swift */; };
 		E6C49B96A3A33FE917D2EA22 /* MockupMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 164634361868E71062B19E90 /* MockupMotion.swift */; };
 		E825614D48BFEDD2B63C4884 /* GlassCalibration.png in Resources */ = {isa = PBXBuildFile; fileRef = 24212EE3CB77FEC91262ABB3 /* GlassCalibration.png */; };
 		EC1D7CBAE1C9E3C3A9902A03 /* CanvasShader.swift in Sources */ = {isa = PBXBuildFile; fileRef = E88C21F0387B920134DE059A /* CanvasShader.swift */; };
@@ -171,6 +173,7 @@
 
 /* Begin PBXFileReference section */
 		010D364C6295ACCAA142BD11 /* StudioAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioAppearance.swift; sourceTree = "<group>"; };
+		032BAA10B9EE830001CA2114 /* CanvasDocumentImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasDocumentImport.swift; sourceTree = "<group>"; };
 		05F808BE96C65392E1E94359 /* FigmaShapes.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = FigmaShapes.bin; sourceTree = "<group>"; };
 		063D6318E86FD8E3F905752E /* ImageBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageBackground.swift; sourceTree = "<group>"; };
 		09DB0E17CADE3D1B3D178146 /* AssistantDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantDesign.swift; sourceTree = "<group>"; };
@@ -248,6 +251,7 @@
 		7DFEFC99A1361FC061CEFDB4 /* FigmaClipboardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FigmaClipboardTests.swift; sourceTree = "<group>"; };
 		7F0A756051B6ABA8373FA09A /* Sparkle-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Sparkle-LICENSE.txt"; sourceTree = "<group>"; };
 		82D2102344103A58047A5A89 /* ChatGPTDesignPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTDesignPanel.swift; sourceTree = "<group>"; };
+		85F0D467A335C279162177C5 /* DocumentImporter */ = {isa = PBXFileReference; lastKnownFileType = folder; name = DocumentImporter; path = CreativeRoom/DocumentImporter; sourceTree = SOURCE_ROOT; };
 		86D1B547ADC0E93778351D3A /* PaintInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaintInspector.swift; sourceTree = "<group>"; };
 		892C0D09D4F79DCF74329FB9 /* ShaderEffects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShaderEffects.swift; sourceTree = "<group>"; };
 		89420E95EB0A617991CE4101 /* EditorInteractionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorInteractionTests.swift; sourceTree = "<group>"; };
@@ -366,6 +370,7 @@
 				9E910D2DEB764DEAA76765BD /* AssistantLayoutCheck.swift */,
 				A59573FCA3533110DCC45521 /* AutoLayout.swift */,
 				E82FBCDFA952A11EF999B37D /* Canvas.swift */,
+				032BAA10B9EE830001CA2114 /* CanvasDocumentImport.swift */,
 				F9D3FE2E27CE90854D192FD9 /* CanvasGPU.swift */,
 				A596025CCEAB0D6D560CAEDD /* CanvasMetalScene.swift */,
 				E88C21F0387B920134DE059A /* CanvasShader.swift */,
@@ -479,6 +484,7 @@
 		52EED583852A2BC445157E31 = {
 			isa = PBXGroup;
 			children = (
+				85F0D467A335C279162177C5 /* DocumentImporter */,
 				F9E922B813CC1CE554B0CA57 /* LICENSE */,
 				687270222189B87B3712361C /* MockupAssets */,
 				53FBA66DF2E38AB664A22E51 /* Starter Designs */,
@@ -578,6 +584,7 @@
 				BB16F22B40F80A93AEFE8F98 /* Frameworks */,
 				446F57CF7C61B02358BE415E /* Strip shipped executable */,
 				B657C7A2811C08A7C9D57A9A /* Pack lossless mockup models */,
+				80E41DFAA3ADF83470903596 /* Embed release document importers */,
 				6E3AC5392E458A84E70EF6BD /* Embed encrypted peer transport */,
 			);
 			buildRules = (
@@ -640,6 +647,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A5D53711DED2378EDEC0075C /* AppIcon.icon in Resources */,
+				E3B6ADF5B0E4620951CE1B92 /* DocumentImporter in Resources */,
 				F8B30F4984D65D40C95224A5 /* Figit-LICENSE.txt in Resources */,
 				F3C289269C64AB6F0EEE5948 /* FigmaClipboard.header in Resources */,
 				CC83A0DEB7ADCFF20F48F4ED /* GoogleFonts.json in Resources */,
@@ -711,6 +719,25 @@
 			shellPath = /bin/sh;
 			shellScript = "\"$SRCROOT/Scripts/build-peer.sh\" \"$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers/creativeroom-peer\"";
 		};
+		80E41DFAA3ADF83470903596 /* Embed release document importers */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Embed release document importers";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "if [ -n \"$CREATIVEROOM_IMPORT_HELPERS\" ]; then\n  for cpu in arm64 x86_64; do\n    /usr/bin/install -m 755 \"$CREATIVEROOM_IMPORT_HELPERS/document-import-$cpu\" \"$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH/document-import-$cpu\" || exit 1\n  done\nfi\n";
+		};
 		B657C7A2811C08A7C9D57A9A /* Pack lossless mockup models */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -770,6 +797,7 @@
 				3C43EECFD288CAC6FE8DD3E7 /* AssistantLayoutCheck.swift in Sources */,
 				CD7D0DDA4A01A13EDC94EBAA /* AutoLayout.swift in Sources */,
 				07D2F3FE6A782AE339B7E998 /* Canvas.swift in Sources */,
+				E4967C6C3D0B6701B338E2D7 /* CanvasDocumentImport.swift in Sources */,
 				6EB2B844C20160C120737948 /* CanvasGPU.swift in Sources */,
 				77F6CE262234EFD966CBA661 /* CanvasMetalScene.swift in Sources */,
 				EC1D7CBAE1C9E3C3A9902A03 /* CanvasShader.swift in Sources */,
@@ -1030,7 +1058,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 118;
+				CURRENT_PROJECT_VERSION = 119;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = CreativeRoom/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1065,7 +1093,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 118;
+				CURRENT_PROJECT_VERSION = 119;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = CreativeRoom/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (

@@ -10,6 +10,7 @@
 <key>LSMinimumSystemVersion</key><string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 <key>SUFeedURL</key><string>https://github.com/Stefan-Mihajlovic/CreativeRoom/releases/latest/download/appcast.xml</string>
 <key>SUPublicEDKey</key><string>hTUxPlrbetXpolxk3Ew+EaPXDFK70PIt7RBNCEO6qVk=</string>
+<key>NSAppleEventsUsageDescription</key><string>CreativeRoom uses Microsoft Word to preserve page breaks, tables and text when importing a Word document.</string>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 <key>LSMultipleInstancesProhibited</key><true/>
 <key>NSHighResolutionCapable</key><true/>
@@ -32,6 +33,15 @@
 <key>CFBundleTypeRole</key><string>Editor</string>
 <key>LSHandlerRank</key><string>Owner</string>
 <key>LSItemContentTypes</key><array><string>studio.creativeroom.vector</string></array>
+</dict><dict>
+<key>CFBundleTypeName</key><string>Importable Document</string>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>LSHandlerRank</key><string>Alternate</string>
+<key>LSItemContentTypes</key><array>
+<string>com.adobe.pdf</string>
+<string>org.openxmlformats.wordprocessingml.document</string><string>com.microsoft.word.doc</string>
+<string>org.openxmlformats.presentationml.presentation</string><string>com.microsoft.powerpoint.ppt</string>
+</array>
 </dict></array>
 <key>UTExportedTypeDeclarations</key><array><dict>
 <key>UTTypeIdentifier</key><string>studio.creativeroom.open-tab</string>

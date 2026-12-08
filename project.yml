@@ -25,7 +25,10 @@ targets:
         product: libzstd
     sources:
       - path: CreativeRoom
-        excludes: ["Info.plist", "MockupAssets"]
+        excludes: ["Info.plist", "MockupAssets", "DocumentImporter"]
+      - path: CreativeRoom/DocumentImporter
+        type: folder
+        buildPhase: resources
       - path: CreativeRoom/MockupAssets
         type: folder
         buildPhase: resources
@@ -43,6 +46,14 @@ targets:
       - name: Pack lossless mockup models
         script: 'if [ "$CONFIGURATION" = "Release" ]; then /usr/bin/python3 "$SRCROOT/Scripts/Mockups/package-models.py" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/MockupAssets"; fi'
         basedOnDependencyAnalysis: false
+      - name: Embed release document importers
+        script: |
+          if [ -n "$CREATIVEROOM_IMPORT_HELPERS" ]; then
+            for cpu in arm64 x86_64; do
+              /usr/bin/install -m 755 "$CREATIVEROOM_IMPORT_HELPERS/document-import-$cpu" "$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH/document-import-$cpu" || exit 1
+            done
+          fi
+        basedOnDependencyAnalysis: false
       - name: Embed encrypted peer transport
         script: '"$SRCROOT/Scripts/build-peer.sh" "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers/creativeroom-peer"'
         basedOnDependencyAnalysis: false
@@ -53,7 +64,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: studio.creativeroom.editor$(CREATIVEROOM_BUNDLE_SUFFIX)
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         MARKETING_VERSION: "0.1.13"
-        CURRENT_PROJECT_VERSION: 118
+        CURRENT_PROJECT_VERSION: 119
   CreativeRoomTests:
     type: bundle.unit-test
     platform: macOS

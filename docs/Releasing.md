@@ -5,7 +5,7 @@ The app reads the `appcast.xml` asset on the latest stable GitHub release. Each 
 ## Prepare
 
 1. Increase `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `project.yml`, run `xcodegen generate` and commit the generated project and resolved dependencies with the release. Sparkle compares the numeric build.
-2. Build the CreativeRoom scheme in Release for **Any Mac**. Keep the resulting application bundle intact.
+2. Run `Scripts/build-document-importer.sh /absolute/path/to/import-helpers` on an Apple Silicon Mac and an Intel Mac with python.org Python 3.14. Collect both native helpers in the same output folder. Build the CreativeRoom scheme in Release for **Any Mac** with the Xcode build setting `CREATIVEROOM_IMPORT_HELPERS=/absolute/path/to/import-helpers`. Keep the resulting application bundle intact.
 3. Use the Sparkle tools bundled with the pinned Swift package or the matching official Sparkle distribution. The release Mac needs the original signing key in the Keychain account `studio.creativeroom.editor`. Back it up securely outside the repository. A different private key cannot sign an update for existing installations.
 4. Create a Python virtual environment and install `Scripts/dmg/requirements.txt`. Write the user-facing release notes to a plain-text file.
 

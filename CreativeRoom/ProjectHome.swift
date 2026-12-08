@@ -769,7 +769,7 @@ struct ProjectHome: View {
 
     private func openFile() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = Design.readableContentTypes
+        panel.allowedContentTypes = Design.readableContentTypes + CanvasDocumentImport.contentTypes
         if panel.runModal() == .OK, let url = panel.url { open(url) }
     }
 }
