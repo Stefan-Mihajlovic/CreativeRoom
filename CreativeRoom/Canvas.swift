@@ -488,7 +488,7 @@ final class DrawingView: NSView {
     var lastFocus: UUID?
     var lastLayerEditRequest: UUID?
     var isEditingSelection: Bool { editingID.map(selection.contains) ?? false }
-    var inlineText: NSTextView?
+    var inlineText: CanvasTextView?
     var sidebarHover: UUID? {
         didSet {
             if sidebarHover != oldValue {
@@ -2723,6 +2723,7 @@ final class DrawingView: NSView {
         let length = (next.text as NSString).length
         let attributes = next.textAttributes()
         field.textStorage?.setAttributedString(next.attributedText)
+        field.listFont = attributes[.font] as? NSFont
         field.typingAttributes = attributes
         field.defaultParagraphStyle = attributes[.paragraphStyle] as? NSParagraphStyle
         field.insertionPointColor = NSColor(hex: next.fill)
@@ -2763,6 +2764,7 @@ final class DrawingView: NSView {
         field.textContainer?.containerSize = CGSize(width: 1, height: CGFloat.greatestFiniteMagnitude)
         let attributes = item.layer.textAttributes()
         field.textStorage?.setAttributedString(item.layer.attributedText)
+        field.listFont = attributes[.font] as? NSFont
         field.typingAttributes = attributes
         field.defaultParagraphStyle = attributes[.paragraphStyle] as? NSParagraphStyle
         field.alignment = item.layer.typography.alignment.paragraph
@@ -2861,7 +2863,7 @@ final class DrawingView: NSView {
         host.frameRotation = -item.pageAngle
         host.bounds = CGRect(origin: .zero, size: size)
         field.frame = host.bounds
-        (field as? CanvasTextView)?.lineOffset = content.minY - editingBounds.minY
+        field.lineOffset = content.minY - editingBounds.minY
     }
 
     override func scrollWheel(with event: NSEvent) {
@@ -2927,7 +2929,58 @@ final class CanvasTextView: NSTextView, NSTextViewDelegate {
         if event.clickCount == 2 { selectAll(nil) }
         else { super.mouseDown(with: event) }
     }
+    var listFont: NSFont?
+
+    private func changeListIndent(by amount: Int) -> Bool {
+        let caret = selectedRange()
+        guard caret.length == 0 else { return false }
+        let source = string as NSString
+        let range = source.paragraphRange(for: caret)
+        guard let bullet = BulletParagraph(source.substring(with: range)) else { return false }
+        let prefix = BulletParagraph.prefix(level: bullet.level + amount)
+        let original = NSRange(location: range.location, length: bullet.prefix.utf16.count)
+        insertText(prefix, replacementRange: original)
+        let offset = max(0, caret.location - NSMaxRange(original))
+        setSelectedRange(NSRange(location: range.location + prefix.utf16.count + offset, length: 0))
+        return true
+    }
+
+    override func insertTab(_ sender: Any?) {
+        if !changeListIndent(by: 1) { super.insertTab(sender) }
+    }
+
+    override func insertBacktab(_ sender: Any?) {
+        if !changeListIndent(by: -1) { super.insertBacktab(sender) }
+    }
+
+    override func insertNewline(_ sender: Any?) {
+        let value = string as NSString
+        let caret = selectedRange()
+        let range = value.paragraphRange(for: NSRange(location: caret.location, length: 0))
+        let line = value.substring(with: range)
+        guard let bullet = BulletParagraph(line), caret.location >= range.location + bullet.prefix.utf16.count else {
+            super.insertNewline(sender)
+            return
+        }
+        if line.trimmingCharacters(in: .newlines) == bullet.prefix {
+            insertText("", replacementRange: NSRange(location: range.location, length: bullet.prefix.utf16.count))
+        } else {
+            insertText("\n" + BulletParagraph.prefix(level: bullet.level), replacementRange: caret)
+        }
+    }
     override func didChangeText() {
+        if let storage = textStorage, let base = defaultParagraphStyle, let listFont {
+            let source = storage.string as NSString
+            var location = 0
+            while location < source.length {
+                let range = source.paragraphRange(for: NSRange(location: location, length: 0))
+                let style = BulletParagraph(source.substring(with: range))?.style(base: base, font: listFont) ?? base
+                if storage.attribute(.paragraphStyle, at: location, effectiveRange: nil) as? NSParagraphStyle != style {
+                    storage.addAttribute(.paragraphStyle, value: style, range: range)
+                }
+                location = NSMaxRange(range)
+            }
+        }
         super.didChangeText()
         onEdit?()
     }

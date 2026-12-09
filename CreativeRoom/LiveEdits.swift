@@ -251,3 +251,52 @@ extension LiveEdits {
         return result
     }
 }
+
+extension LiveEdits {
+    // Arrow repeats only need two numbers per moved layer. Never encode the board's images.
+    static func movement(_ before: Design, _ after: Design) -> Self? {
+        guard before.boards.count == after.boards.count else { return nil }
+        var candidate = before
+        var patch = Self(.null, .null)
+        for p in before.boards.indices where before.boards[p] != after.boards[p] {
+            let old = before.boards[p], new = after.boards[p]
+            guard old.id == new.id, old.layers.count == new.layers.count else { return nil }
+            for i in old.layers.indices where old.layers[i] != new.layers[i] {
+                let a = old.layers[i], b = new.layers[i]
+                guard a.id == b.id else { return nil }
+                let path: [Key] = [.field("boards"), .item(old.id.uuidString), .field("layers"), .item(a.id.uuidString)]
+                if a.x != b.x { patch.changes.append(Change(path: path + [.field("x")], value: .number(b.x))) }
+                if a.y != b.y { patch.changes.append(Change(path: path + [.field("y")], value: .number(b.y))) }
+                candidate.boards[p].layers[i].x = b.x
+                candidate.boards[p].layers[i].y = b.y
+            }
+        }
+        return !patch.changes.isEmpty && candidate == after ? patch : nil
+    }
+
+    func applyingMovement(to base: Design) -> Design? {
+        guard let first = changes.first, first.path.last == .field("x") || first.path.last == .field("y") else { return nil }
+        var result = base
+        let pages = Dictionary(uniqueKeysWithValues: base.boards.indices.map { (base.boards[$0].id.uuidString, $0) })
+        var layers: [Int: [String: Int]] = [:]
+        for change in changes {
+            let path = change.path
+            guard change.order == nil, case let .number(value)? = change.value, value.isFinite, path.count == 5,
+                  path[0] == .field("boards"), case let .item(page) = path[1], path[2] == .field("layers"),
+                  case let .item(id) = path[3], path[4] == .field("x") || path[4] == .field("y") else { return nil }
+            guard let p = pages[page] else { continue }
+            if layers[p] == nil {
+                let items = base.boards[p].layers
+                layers[p] = Dictionary(uniqueKeysWithValues: items.indices.map { (items[$0].id.uuidString, $0) })
+            }
+            guard let i = layers[p]?[id] else { continue } // A concurrent deletion wins.
+            if path[4] == .field("x") { result.boards[p].layers[i].x = value }
+            else { result.boards[p].layers[i].y = value }
+        }
+        return result
+    }
+
+    func applyingIncremental(to design: Design) -> Design? {
+        applyingMovement(to: design) ?? applyingTyping(to: design)
+    }
+}

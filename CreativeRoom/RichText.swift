@@ -49,6 +49,12 @@ extension Layer {
                                   .foregroundColor:NSColor(hex:run.color).withAlphaComponent(run.opacity ?? 1),.underlineStyle:run.underline,
                                   .strikethroughStyle:run.strike,.kern:run.tracking],range:NSRange(location:run.location,length:run.length))
         }
+        if text.contains("•"), let base = textAttributes()[.paragraphStyle] as? NSParagraphStyle {
+            for (range, bullet) in listParagraphs(in: nil) {
+                guard let bullet, range.length > 0 else { continue }
+                result.addAttribute(.paragraphStyle, value: bullet.style(base: base, font: font), range: range)
+            }
+        }
         return result
     }
     mutating func readRichText(_ value: NSAttributedString) {
@@ -162,5 +168,70 @@ extension Layer {
         } else if faceChanged || sizeChanged || old.typeSettings != typeSettings {
             fitEditedText()
         }
+    }
+}
+
+/// The marker stays in the editable string, so selection ranges, copying and older documents agree.
+struct BulletParagraph {
+    let level: Int
+    let prefix: String
+    init?(_ line: String) {
+        let tabs = line.prefix { $0 == "\t" }
+        let rest = line.dropFirst(tabs.count)
+        guard rest.hasPrefix("•\t") || rest.hasPrefix("• ") else { return nil }
+        level = tabs.count
+        prefix = String(tabs) + String(rest.prefix(2))
+    }
+
+    static func prefix(level: Int) -> String { String(repeating: "\t", count: max(0, min(level, 8))) + "•\t" }
+
+    func style(base: NSParagraphStyle, font: NSFont) -> NSParagraphStyle {
+        let style = base.mutableCopy() as! NSMutableParagraphStyle
+        let step = max(6, font.pointSize * 1.25)
+        style.defaultTabInterval = step
+        style.tabStops = (1...9).map { NSTextTab(textAlignment: .left, location: CGFloat($0) * step) }
+        let hanging = prefix.hasSuffix("\t") ? step : ("• " as NSString).size(withAttributes: [.font: font]).width
+        style.headIndent = CGFloat(level) * step + hanging
+        return style
+    }
+}
+
+extension Layer {
+    enum BulletEdit { case toggle, indent, outdent }
+
+    func listParagraphs(in range: NSRange?) -> [(NSRange, BulletParagraph?)] {
+        let source = text as NSString
+        let selection = range ?? NSRange(location: 0, length: source.length)
+        let span = source.paragraphRange(for: selection)
+        var lines: [(NSRange, BulletParagraph?)] = []
+        var position = span.location
+        repeat {
+            let line = source.paragraphRange(for: NSRange(location: position, length: 0))
+            lines.append((line, BulletParagraph(source.substring(with: line))))
+            position = NSMaxRange(line)
+        } while position < NSMaxRange(span)
+        return lines
+    }
+
+    mutating func formatBullets(_ action: BulletEdit, selection: CanvasTextSelection?) {
+        guard kind == .text, selection?.applies(to: self) != false else { return }
+        let paragraphs = listParagraphs(in: selection?.range)
+        let removing = action == .toggle && paragraphs.allSatisfy { $0.1 != nil }
+        let result = NSMutableAttributedString(attributedString: attributedText)
+        for (range, bullet) in paragraphs.reversed() {
+            let prefix: String
+            switch action {
+            case .toggle:
+                if bullet != nil && !removing { continue }
+                prefix = removing ? "" : BulletParagraph.prefix(level: 0)
+            case .indent, .outdent:
+                guard let bullet else { continue }
+                prefix = BulletParagraph.prefix(level: bullet.level + (action == .indent ? 1 : -1))
+            }
+            result.replaceCharacters(in: NSRange(location: range.location, length: bullet?.prefix.utf16.count ?? 0), with: prefix)
+        }
+        if textRuns == nil { text = result.string } else { readRichText(result) }
+        textVariable = nil
+        fitEditedText()
     }
 }

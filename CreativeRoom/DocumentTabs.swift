@@ -88,8 +88,9 @@ enum WorkspaceChrome {
               let manager = undoManager, manager.isUndoRegistrationEnabled,
               !manager.isUndoing, !manager.isRedoing else { return false }
         guard manager.groupingLevel == 0 else { return false }
+        let original = design
         replace(with: next, assistantReply: reply)
-        return true
+        return design != original
     }
 
     func replace(with proposal: Design, assistantReply: UUID? = nil) {

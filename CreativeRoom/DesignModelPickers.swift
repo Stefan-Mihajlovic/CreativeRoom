@@ -10,9 +10,10 @@ struct ModelMenuChoice: View {
     let action: () -> Void
 
     var body: some View {
-        Toggle(title, isOn: Binding(get: { selected }, set: { isOn in
-            if isOn { action() }
-        }))
+        Button(action: action) {
+            if selected { Label(title, systemImage: "checkmark") }
+            else { Text(title) }
+        }
     }
 }
 

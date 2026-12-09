@@ -1,12 +1,22 @@
 import SwiftUI
 
+struct PendingDesignPrompt: Equatable {
+    let text: String
+    let page: UUID
+    let selection: Set<UUID>
+
+    func matches(page: UUID, layer: UUID?, documentScope: Bool) -> Bool {
+        self.page == page && (documentScope ? selection.isEmpty : layer.map { selection == [$0] } == true)
+    }
+}
+
 struct ChatGPTDesignPanel: View {
     @ObservedObject var chat: DesignChatState
     let documentID: UUID
     let pageID: UUID
     let selected: Layer?
-    var documentScope = false
-    @Binding var pendingPrompt: String?
+    @Binding var documentScope: Bool
+    @Binding var pendingPrompt: PendingDesignPrompt?
     @Binding var historyProvider: String?
     @Binding var restoreLast: Bool
     let boards: [Artboard]
@@ -62,7 +72,7 @@ struct ChatGPTDesignPanel: View {
         let key = thread
         return Binding(get: { chat.drafts[key] ?? "" }, set: { chat.drafts[key] = $0 })
     }
-    private var ready: Bool { !model.isEmpty && !choosing && !checking }
+    private var ready: Bool { checkedSession == sessionKey && !model.isEmpty && !choosing && !checking }
     private var attachments: [DesignChatAttachment] { chat.attachments[thread] ?? [] }
     private var canSend: Bool { ready && (documentScope || selected != nil) && chat.threads[thread] != nil && job == nil && !chat.sending && (!attachments.isEmpty || !draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
 
@@ -74,7 +84,7 @@ struct ChatGPTDesignPanel: View {
             Divider()
             if checking {
                 Spacer(); ProgressView().controlSize(.small); Spacer()
-            } else if archive != nil {
+            } else if archive != nil && !choosing {
                 transcript
                 Text("Saved conversation").font(.caption).foregroundStyle(.secondary).padding(8)
             } else if ready {
@@ -94,7 +104,13 @@ struct ChatGPTDesignPanel: View {
             }
         .onChange(of: restoreLast, initial: true) { restoreConversation() }
         .onChange(of: checking) { restoreConversation() }
-        .onChange(of: thread, initial: true) { archive = nil; if (documentScope || selected != nil) { chat.load(thread) } }
+        .onChange(of: thread, initial: true) {
+            archive = nil
+            if documentScope || selected != nil { chat.load(thread) }
+            consumePrompt()
+        }
+        .onChange(of: preferredProvider) { historyProvider = nil }
+        .onChange(of: sessionKey) { job?.cancel() }
         .onChange(of: pendingPrompt, initial: true) { if pendingPrompt != nil { archive = nil }; consumePrompt() }
         .onChange(of: ready, initial: true) { chat.panelReady = ready; consumePrompt() }
         .onChange(of: job == nil) { consumePrompt() }
@@ -114,12 +130,10 @@ struct ChatGPTDesignPanel: View {
             } while !Task.isCancelled
         }
         .onChange(of: provider, initial: true) {
-            job?.cancel()
             keyInput = ""
             portInput = external?.endpoint.port.map(String.init) ?? ""
             includeImages = UserDefaults.standard.object(forKey: "designImages-" + provider) as? Bool ?? true
         }
-        .onChange(of: selected?.id) { job?.cancel() }
         .onChange(of: ready) { if ready && (documentScope || selected != nil) { focusRequest += 1 } }
         .onDisappear { job?.cancel(); setupJob?.cancel(); if account.authenticating { account.cancelLogin() } }
     }
@@ -253,8 +267,20 @@ struct ChatGPTDesignPanel: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Label(documentScope ? "Design file" : selected?.name ?? "No selection", systemImage: documentScope ? "doc" : selected?.icon ?? "scope")
-                .font(.caption.weight(.medium)).lineLimit(1).foregroundStyle(.secondary)
+            Menu {
+                Button("Selected layer") { documentScope = false }
+                    .disabled(selected == nil)
+                Button("Design file") { documentScope = true }
+            } label: {
+                Label(documentScope ? "Design file" : selected?.name ?? "Select a layer",
+                      systemImage: documentScope ? "doc" : selected?.icon ?? "scope")
+                    .font(.caption.weight(.medium)).lineLimit(1)
+            }
+            .menuStyle(.borderlessButton).fixedSize().disabled(job != nil)
+            .accessibilityLabel("Chat scope")
+            if let workThread, workThread != thread {
+                Text("Finishing the request for the previous selection…").font(.caption).foregroundStyle(.secondary)
+            }
             if !attachments.isEmpty {
                 DesignChatAttachmentStrip(previews: attachments.map(\.preview)) { id in
                     chat.attachments[thread]?.removeAll { $0.id == id }
@@ -420,32 +446,13 @@ struct ChatGPTDesignPanel: View {
         let requestedSession = sessionKey
         defer { if !Task.isCancelled { checkedSession = requestedSession; checking = false } }
         do {
-            let available: [ChatGPTModel]
-            switch provider {
-            case "antigravity":
-                let catalog = try await AntigravityDesignClient().status()
-                try Task.checkCancellation()
-                googleCatalog = catalog
-                available = catalog.models
-            case "claude":
-                guard claude.executable != nil, claude.key() != nil else { return }
-                available = ["Sonnet", "Opus", "Haiku"].map { ChatGPTModel(slug: $0.lowercased(), display_name: $0, visibility: nil) }
-            case "direct":
-                guard account.registration != nil else { return }
-                available = try await ChatGPTDesignClient().models(token: account.accessToken())
-            case let value where ModelProvider(rawValue: value) != nil:
-                guard let external else { return }
-                available = try await external.models()
-            default:
-                let result = try await CodexDesignClient(privateAccount: privateCodex).status()
-                try Task.checkCancellation()
-                guard let user = result.0 else { return }
-                identity = user; available = result.1
-            }
+            let connection = try await DesignAIConnection.connect(provider: provider, privateCodex: privateCodex)
             try Task.checkCancellation()
-            models = available
-            let preferred = UserDefaults.standard.string(forKey: "designModel-" + provider)
-            model = available.first { $0.slug == preferred }?.slug ?? available.first?.slug ?? ""
+            identity = connection.identity
+            googleCatalog = connection.googleCatalog
+            models = connection.models
+            guard let selectedModel = connection.preferredModel else { return }
+            model = selectedModel
             choosing = false; configuring = nil
         } catch {
             if !Task.isCancelled {
@@ -474,10 +481,11 @@ struct ChatGPTDesignPanel: View {
     }
 
     @MainActor private func consumePrompt() {
-        guard documentScope, ready, job == nil, let pendingPrompt else { return }
+        guard ready, job == nil, !chat.sending, let pendingPrompt,
+              pendingPrompt.matches(page: pageID, layer: selected?.id, documentScope: documentScope) else { return }
         chat.load(thread)
         guard chat.threads[thread] != nil else { return }
-        draft.wrappedValue = pendingPrompt
+        draft.wrappedValue = pendingPrompt.text
         self.pendingPrompt = nil
         send()
     }
@@ -485,10 +493,13 @@ struct ChatGPTDesignPanel: View {
     @MainActor private func send() {
         guard canSend else { return }
         let key = thread, files = attachments
+        let snapshot: AssistantTarget
+        do { snapshot = try target() }
+        catch { chat.append(.notice, error.localizedDescription, in: key); return }
+        guard snapshot.pageID == pageID, snapshot.documentScope == documentScope,
+              documentScope || snapshot.root == selected?.id else { return }
         let chosenModel = model
-        let options = models.first { $0.slug == chosenModel }?.codexOptions
-        let effort = options?.effort(UserDefaults.standard.string(forKey: CodexModelOptions.effortKey(chosenModel)))
-        let tier = options?.tier(UserDefaults.standard.string(forKey: CodexModelOptions.tierKey(chosenModel)))
+        let connection = DesignAIConnection(provider: provider, privateCodex: privateCodex, identity: identity, models: models)
         let typed = draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
         let instruction = typed.isEmpty ? "Use the attached references for this design." : typed
         let history = messages.filter { $0.role != .notice }.suffix(10).map { ["role": $0.role == .user ? "user" : "assistant", "content": $0.text] }
@@ -502,7 +513,7 @@ struct ChatGPTDesignPanel: View {
         job = Task { @MainActor in
             defer { chat.sending = false; job = nil; activeWork = nil; workThread = nil; usageRevision += 1 }
             do {
-                let snapshot = try target(), context = try snapshot.context()
+                let context = try snapshot.context()
                 let sendImages = UserDefaults.standard.object(forKey: "designImages-" + provider) as? Bool ?? true
                 let preview = external != nil && !sendImages ? [] : try snapshot.visualContext()
                 let preparation = Task.detached(priority: .userInitiated) {
@@ -520,27 +531,14 @@ struct ChatGPTDesignPanel: View {
                         guard !Task.isCancelled else { return }
                         activeWork?.record(update)
                     }
-                    if let external {
-                        return try await external.generate(model: model, context: context, history: history, prompt: instruction, references: references, images: sendImages)
-                    }
-                    switch provider {
-                    case "antigravity":
-                        let (edits, tokens) = try await AntigravityDesignClient().generate(model: model, context: context, history: history, prompt: instruction, references: references)
-                        googleTokens = tokens ?? -1
-                        return edits
-                    case "claude": return try await claude.generate(model: model, context: context, history: history, prompt: instruction, references: references)
-                    case "direct": return try await ChatGPTDesignClient().generate(token: account.accessToken(), model: model, context: context, history: history, prompt: instruction, references: references, onProgress: onProgress)
-                    default:
-                        guard let identity else { throw AssistantError("Reconnect your Codex account.") }
-                        return try await CodexDesignClient(privateAccount: privateCodex).generate(identity: identity, model: chosenModel, effort: effort, serviceTier: tier?.id, context: context, history: history, prompt: instruction, references: references, onProgress: onProgress)
-                    }
+                    return try await connection.generate(model: chosenModel, context: context, history: history, prompt: instruction,
+                                                         references: references, images: sendImages, onProgress: onProgress)
                 }
                 activeWork?.step("Requesting a response from " + providerName)
                 var prompt = instruction
                 for attempt in 0...1 {
                     let edits = try await generate(prompt)
                     try Task.checkCancellation()
-                    guard thread == key else { throw AssistantError("The selection or account changed.") }
                     do {
                         let reply = UUID()
                         try apply(edits, snapshot, reply)
@@ -548,6 +546,10 @@ struct ChatGPTDesignPanel: View {
                         activeWork?.finished = Date()
                         chat.append(.assistant, edits.summary, in: key, id: reply, work: activeWork)
                         break
+                    } catch let problem as AssistantReferenceProblem where attempt == 0 {
+                        activeWork?.step("Checking the layer references")
+                        prompt = instruction + "\nThe proposal was rejected in full. " + problem.localizedDescription +
+                            " Return a complete correction using only IDs from the current editable context. Previous proposal: " + (edits.sourceJSON ?? edits.summary)
                     } catch let problem as AssistantLayoutProblem where attempt == 0 {
                         activeWork?.step("Requesting a layout correction")
                         prompt = instruction + "\nYour proposed edits (below) were not applied. Return the complete corrected proposal against the original selection. Layout check: " + problem.details + "\n" + (edits.sourceJSON ?? edits.summary)

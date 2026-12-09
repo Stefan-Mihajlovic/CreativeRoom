@@ -224,7 +224,12 @@ struct Layer: Identifiable, Codable, Equatable {
         }
         let sample = NSMutableAttributedString(attributedString:attributedText)
         if text.isEmpty || text.hasSuffix("\n") { sample.append(NSAttributedString(string:" ",attributes:attributes)) }
-        if let paragraph = attributes[.paragraphStyle] { sample.addAttribute(.paragraphStyle,value:paragraph,range:NSRange(location:0,length:sample.length)) }
+        sample.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: sample.length)) { value, range, _ in
+            guard let current = value as? NSParagraphStyle, current.alignment != .left,
+                  let measured = current.mutableCopy() as? NSMutableParagraphStyle else { return }
+            measured.alignment = .left
+            sample.addAttribute(.paragraphStyle, value: measured, range: range)
+        }
         return sample.boundingRect(with: CGSize(width: available, height: CGFloat.greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading]).size
     }

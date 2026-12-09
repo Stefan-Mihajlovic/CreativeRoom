@@ -66,9 +66,19 @@ enum PowerPointShape {
             body = #"<p:txBody><a:bodyPr wrap="\#(layer.autoWidth == true ? "none" : "square")" lIns="0" rIns="0" tIns="0" bIns="0" anchor="\#(anchor)"/><a:lstStyle/>"#
             var location = 0
             for line in value.string.components(separatedBy: "\n") {
-                body += #"<a:p><a:pPr algn="\#(alignment)">\#(spacing)</a:pPr>"#
+                let bullet = BulletParagraph(line)
+                var margins = "", marker = ""
+                if let bullet {
+                    let base = layer.textAttributes()[.paragraphStyle] as? NSParagraphStyle ?? .default
+                    let head = bullet.style(base: base, font: layer.font).headIndent
+                    let start = CGFloat(bullet.level) * max(6, layer.fontSize * 1.25)
+                    margins = #" marL="\#(Int((head * points * 12700).rounded()))" indent="\#(Int(((start - head) * points * 12700).rounded()))" lvl="\#(min(8, bullet.level))""#
+                    marker = #"<a:buChar char="•"/>"#
+                }
+                body += #"<a:p><a:pPr algn="\#(alignment)"\#(margins)>\#(spacing)\#(marker)</a:pPr>"#
                 let length = line.utf16.count
-                value.enumerateAttributes(in: NSRange(location: location, length: length)) { attrs, range, _ in
+                let skip = bullet?.prefix.utf16.count ?? 0
+                value.enumerateAttributes(in: NSRange(location: location + skip, length: length - skip)) { attrs, range, _ in
                     let font = attrs[.font] as? NSFont ?? layer.font
                     let ink = layer.textRuns == nil ? color?.color ?? NSColor(hex: layer.fill) :
                         attrs[.foregroundColor] as? NSColor ?? NSColor(hex: layer.fill)

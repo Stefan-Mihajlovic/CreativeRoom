@@ -17,7 +17,7 @@ struct Editor: View {
     @State private var historyProvider: String?
     @State private var headerPrompt = ""
     @State private var animationPreview: SlideAnimationPreview?
-    @State private var pendingPrompt: String?
+    @State private var pendingPrompt: PendingDesignPrompt?
     @State private var designAssistantOpen = false
     @State private var quickCommandsOpen = false
     @State private var accessibilityOpen = false
@@ -88,6 +88,7 @@ struct Editor: View {
     private static let layerRowPadding: CGFloat = 1
     @State private var dropMark: LayerDropSlot?
     @State private var selectionAnchor: UUID?
+    @State private var notesWriter: NotesWriterRequest?
     @State private var exportingSlides = false
     @State private var slideSelectionAnchor: UUID?
     @AppStorage("CreativeRoom.showSpeakerNotes") private var showSpeakerNotes = true
@@ -157,6 +158,18 @@ struct Editor: View {
         }
         .ignoresSafeArea(.container, edges: .top)
         .background { DocumentTabHost(); EditorMenuBridge(id:documentSession, actions:actions) }
+        .sheet(item: $notesWriter) { request in
+            NotesWriter(request: request, source: { document }) { drafts, targets in
+                guard !commentOnly, !devMode, let tab = tabs.current, tab.id == documentSession,
+                      !tab.document.room.commentOnly, tab.document.room.phase != .joining else {
+                    throw AssistantError("Return to the editable presentation to write notes.")
+                }
+                let next = try request.applying(drafts, targets: targets, to: tab.document.design)
+                if next != tab.document.design, !tab.document.applyAssistantChange(next, reply: UUID()) {
+                    throw AssistantError("The presentation could not save the notes.")
+                }
+            }
+        }
         .sheet(item: $documentTool) { tool in documentToolSheet(tool) }
         .sheet(item:$vectorOperation) { operation in
             VectorStudioPanel(operation:operation,page:board,selection:selection) { result in
@@ -214,7 +227,7 @@ struct Editor: View {
             }
         }
         .onChange(of: board.id) {
-            if let pendingPrompt { headerPrompt = pendingPrompt; self.pendingPrompt = nil }
+            if let pendingPrompt { headerPrompt = pendingPrompt.text; self.pendingPrompt = nil }
             selectionAnchor = nil; selection = []; collapsed = []; layerReveal = nil; renamingLayer = nil; layerHover.reset()
             if let jumpLayer {
                 self.jumpLayer = nil
@@ -222,6 +235,13 @@ struct Editor: View {
             } else if room?.following == nil { fit(false) }
         }
         .onChange(of: selection) { _, ids in
+            if designAssistantOpen && !ids.isEmpty {
+                documentChat = false
+            }
+            if let queued = pendingPrompt, queued.selection != ids {
+                headerPrompt = queued.text
+                pendingPrompt = nil
+            }
             if let span = characterSelection, ids != [span.layerID] { characterSelection = nil }
             smartMarked = []
             if ids.count <= 1 { selectionAnchor = ids.first }
@@ -265,7 +285,7 @@ struct Editor: View {
                             .shadow(color: headerFocused ? accent.opacity(0.7) : .clear, radius: 3)
                             .scaleEffect(headerFocused && !reduceMotion ? 1.18 : 1)
                             .contentShape(Rectangle()).onTapGesture { headerFocused = true }
-                        TextField("Ask about this design…", text: $headerPrompt)
+                        TextField(selection.isEmpty ? "Ask about this design…" : "Ask about the selection…", text: $headerPrompt)
                             .textFieldStyle(.plain).focused($headerFocused).onSubmit(submitDocumentPrompt)
                         Button(action: submitDocumentPrompt) { Image(systemName: "arrow.up.circle.fill") }
                             .buttonStyle(.plain).accessibilityLabel("Send prompt")
@@ -341,6 +361,7 @@ struct Editor: View {
 
     private var canSubmitPrompt: Bool {
         !headerPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pendingPrompt == nil &&
+        (selection.isEmpty || (selection.count == 1 && editable.count == 1)) &&
         !designChat.sending && (!designAssistantOpen || designChat.panelReady) && !commentOnly && room?.phase != .joining
     }
 
@@ -358,11 +379,11 @@ struct Editor: View {
         guard canSubmitPrompt else { return }
         restoreLast = false
         let prompt = headerPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        pendingPrompt = prompt
+        pendingPrompt = PendingDesignPrompt(text: prompt, page: board.id, selection: selection)
         headerFocused = false
         headerPrompt = ""
         devMode = false
-        documentChat = true
+        documentChat = selection.isEmpty
         designAssistantOpen = true
         showInspector = true
     }
@@ -370,7 +391,7 @@ struct Editor: View {
     private func openDesignChat() {
         historyProvider = nil
         restoreLast = false
-        if let pendingPrompt { headerPrompt = pendingPrompt; self.pendingPrompt = nil }
+        if let pendingPrompt { headerPrompt = pendingPrompt.text; self.pendingPrompt = nil }
         devMode = false
         documentChat = false
         designAssistantOpen = true
@@ -378,8 +399,8 @@ struct Editor: View {
     }
 
     private var assistantPanel: some View {
-        ChatGPTDesignPanel(chat: designChat, documentID: chatDocumentID, pageID: board.id, selected: !documentChat && selection.count == 1 ? editable.first : nil,
-                           documentScope: documentChat, pendingPrompt: $pendingPrompt, historyProvider: $historyProvider, restoreLast: $restoreLast, boards: document.boards, restoreScope: { page, layer in
+        ChatGPTDesignPanel(chat: designChat, documentID: chatDocumentID, pageID: board.id, selected: selection.count == 1 ? editable.first : nil,
+                           documentScope: $documentChat, pendingPrompt: $pendingPrompt, historyProvider: $historyProvider, restoreLast: $restoreLast, boards: document.boards, restoreScope: { page, layer in
             documentChat = layer == nil
             if let page, let layer {
                 if page == board.id { revealMatch(layer) }
@@ -393,19 +414,23 @@ struct Editor: View {
             return try AssistantTarget(board: board, root: id, workspace: document.workspace ?? .design)
         }, apply: { edits, target, reply in
             guard !commentOnly, room?.commentOnly != true, room?.phase != .joining,
-                  board.id == target.pageID, (target.documentScope || selection == [target.root]), tabs.active == documentSession else {
-                throw AssistantError("Select the original layer and send the request again.")
+                  tabs.active == documentSession, let page = document.boards.first(where: { $0.id == target.pageID }) else {
+                throw AssistantError("The original page is no longer available for editing.")
             }
-            let updated = try edits.applied(to: board, target: target)
-            if updated != board, !commitBoard(updated, assistantReply: reply) {
+            // Apply to the scope captured at Send, even if another layer is now selected.
+            let updated = try edits.applied(to: page, target: target)
+            if updated == page, !edits.operations.isEmpty {
+                throw AssistantReferenceProblem(details: "The proposal made no change to the selected layers. Check the requested values.")
+            }
+            if updated != page, !commitBoard(updated, assistantReply: reply) {
                 throw AssistantError(errorMessage ?? "This document could not accept the edit.")
             }
         }, close: {
-            if let pendingPrompt { headerPrompt = pendingPrompt; self.pendingPrompt = nil }
+            if let pendingPrompt { headerPrompt = pendingPrompt.text; self.pendingPrompt = nil }
             designAssistantOpen = false
             historyProvider = nil
             restoreLast = false
-        }).id(documentChat ? "file-" + board.id.uuidString : "layer")
+        })
     }
 
     private var sidebar: some View {
@@ -798,7 +823,12 @@ struct Editor: View {
         if let slide = board.slides.first(where: { ancestry.contains($0.id) }) {
             Divider()
             if slide.id == layer.id {
-                fieldCaption("Speaker notes")
+                HStack {
+                    fieldCaption("Speaker notes")
+                    Spacer()
+                    iconButton("sparkles", "Write speaker notes with AI") { notesWriter = NotesWriterRequest(slide: slide.id) }
+                        .disabled(editable.isEmpty)
+                }
                 TextField("Notes for the presenter", text: Binding(get: { slide.speakerNotes ?? "" }, set: { value in
                     edit(slide.id) { $0.speakerNotes = value.isEmpty ? nil : value }
                 }), axis: .vertical).lineLimit(2...8).disabled(slide.locked)
@@ -1006,6 +1036,11 @@ struct Editor: View {
                     }
                     Divider()
                     if document.workspace == .slides {
+                        if selected.isEmpty && !devMode && !commentOnly {
+                            Button { notesWriter = NotesWriterRequest() } label: {
+                                Label("Notes Writer…", systemImage: "sparkles")
+                            }.disabled(!document.boards.contains { !$0.slides.isEmpty })
+                        }
                         Menu("Export Slide Deck…") { slideExportChoices }
                             .disabled(exportingSlides || !document.boards.contains { $0.slides.contains(where: \.visible) })
                     } else {
@@ -1332,6 +1367,16 @@ struct Editor: View {
                 }
             } else {
                 TypefaceInspector(layer: l) { change in edit(l.id, change) }
+            }
+            HStack {
+                Button { formatBullets(.toggle, layer: l.id, selection: span) } label: {
+                    Label("Bullets", systemImage: "list.bullet")
+                }
+                let hasBullets = l.listParagraphs(in: span?.range).contains { $0.1 != nil }
+                iconButton("decrease.indent", "Decrease list indent") { formatBullets(.outdent, layer: l.id, selection: span) }
+                    .disabled(!hasBullets)
+                iconButton("increase.indent", "Increase list indent") { formatBullets(.indent, layer: l.id, selection: span) }
+                    .disabled(!hasBullets)
             }
             TextVariableField(layer: l) { value, variable in
                 edit(l.id) { $0.text = value; $0.textVariable = variable; $0.fitEditedText() }
@@ -1867,13 +1912,21 @@ struct Editor: View {
         }
         next.syncInstances()
         if let assistantReply {
-            guard next != document else { return true }
+            guard next != document else { return false }
             guard let tab = tabs.current, tab.id == documentSession else { return false }
             return tab.document.applyAssistantChange(next, reply: assistantReply)
         }
         document = next
         return true
     }
+    private func formatBullets(_ action: Layer.BulletEdit, layer id: UUID, selection: CanvasTextSelection?) {
+        changeBoard { page in
+            if let i = page.layers.firstIndex(where: { $0.id == id }) {
+                page.layers[i].formatBullets(action, selection: selection)
+            }
+        }
+    }
+
     private func edit(_ id: UUID,_ mutation: (inout Layer)->Void) {
         changeBoard { art in
             if let i = art.layers.firstIndex(where: { $0.id == id }) {

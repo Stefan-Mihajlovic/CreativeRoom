@@ -398,8 +398,10 @@ final class ChatGPTDesignTests: XCTestCase {
             case "$msg" in
             *'"initialize"'*) printf '%s\n' '{"id":1,"result":{}}' ;;
             *'"account/read"'*|*'account\/read'*) printf '%s\n' '{"id":2,"result":{"account":{"type":"chatgpt","planType":"business","email":"designer@example.test"}}}' ;;
-            *'model/list'*|*'model\/list'*) printf '%s\n' '{"id":3,"result":{"data":[{"model":"test-model","displayName":"Test","isDefault":true,"supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"high"}],"defaultReasoningEffort":"low","serviceTiers":[{"id":"priority","name":"Fast","description":"Faster responses"}]}],"nextCursor":null}}' ;;
-            *'thread/start'*|*'thread\/start'*) printf '%s\n' '{"id":3,"result":{"thread":{"id":"thread1"}}}' ;;
+            *'model/list'*|*'model\/list'*) printf '%s\n' '{"id":3,"result":{"data":[{"model":"test-model","displayName":"Test","isDefault":true,"supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"high"}],"defaultReasoningEffort":"low","serviceTiers":[{"id":"priority","name":"Fast","description":"Faster responses"}]},{"model":"chosen-model","displayName":"Second"}],"nextCursor":null}}' ;;
+            *'thread/start'*|*'thread\/start'*)
+                case "$msg" in *'"model":"chosen-model"'*) ;; *) exit 7 ;; esac
+                printf '%s\n' '{"id":3,"result":{"thread":{"id":"thread1"}}}' ;;
             *'turn/start'*|*'turn\/start'*)
                 case "$msg" in *'"effort":"high"'*) ;; *) exit 3 ;; esac
                 case "$msg" in *'"serviceTier":"priority"'*) ;; *) exit 4 ;; esac
@@ -429,7 +431,7 @@ final class ChatGPTDesignTests: XCTestCase {
         let board = Artboard(layers: [frame])
         let target = try AssistantTarget(board: board, root: frame.id)
         var work = DesignChatWork()
-        let edits = try await client.generate(identity: identity, model: "test-model", effort: options.effort("high"), serviceTier: options.tier("priority")?.id, context: target.context(), history: [], prompt: "Add a label", references: [.picture(Data([1, 2, 3]), mime: "image/png")], onProgress: { work.record($0) })
+        let edits = try await client.generate(identity: identity, model: try XCTUnwrap(models.first { $0.slug == "chosen-model" }).slug, effort: options.effort("high"), serviceTier: options.tier("priority")?.id, context: target.context(), history: [], prompt: "Add a label", references: [.picture(Data([1, 2, 3]), mime: "image/png")], onProgress: { work.record($0) })
         XCTAssertEqual(work.entries.map(\.text), ["Reviewing the frame"])
         let result = try edits.applied(to: board, target: target)
         XCTAssertEqual(result.layers.last?.text, "Welcome")
@@ -571,4 +573,104 @@ private final class PlanProtocol: URLProtocol {
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
+}
+
+extension ChatGPTDesignTests {
+    @MainActor func testSelectionAliasesRichTextAndPendingPromptScope() throws {
+        var title = Layer(kind: .text, name: "Title", x: 0, y: 0, width: 360, height: 80, parentID: frame.id)
+        title.readRichText(NSAttributedString(string: "Previously styled 👋 title", attributes: [.foregroundColor: NSColor.red, .font: NSFont.systemFont(ofSize: 20)]))
+        let other = Layer(kind: .text, name: "Other", x: 0, y: 0, width: 150, height: 40)
+        var board = Artboard(layers: [frame, title, other])
+        let target = try AssistantTarget(board: board, root: frame.id)
+        let alias = try XCTUnwrap(target.layerReferences[title.id])
+        XCTAssertTrue(try target.context().contains(alias))
+        let pending = PendingDesignPrompt(text: "Change the title", page: board.id, selection: [frame.id])
+        XCTAssertTrue(pending.matches(page: board.id, layer: frame.id, documentScope: false))
+        XCTAssertFalse(pending.matches(page: board.id, layer: title.id, documentScope: false))
+        XCTAssertFalse(pending.matches(page: UUID(), layer: frame.id, documentScope: false))
+        XCTAssertFalse(pending.matches(page: board.id, layer: nil, documentScope: true))
+        board.layers[2].text = "A collaborator's edit"
+        let operation = #"{"action":"update","id":"\#(alias)","text":"Ćao","fill":"112233"}"#
+        let updated = try edits(operation).applied(to: board, target: target)
+        XCTAssertEqual(updated.layers[1].text, "Ćao")
+        XCTAssertEqual(updated.layers[1].textRuns?.first?.color, "112233")
+        XCTAssertEqual(updated.layers[2], board.layers[2])
+        XCTAssertThrowsError(try edits(operation + #",{"action":"update","id":"\#(other.id)","text":"outside"}"#).applied(to: board, target: target))
+        XCTAssertFalse(try target.matches(updated))
+    }
+
+    @MainActor func testNotesWriterUsesSlideImagesTimeAndAtomicNotes() async throws {
+        var first = frame
+        first.speakerNotes = "Original"
+        var second = frame
+        second.id = UUID()
+        second.name = "Closing"
+        var hidden = second
+        hidden.id = UUID()
+        hidden.visible = false
+        var doc = Design()
+        doc.workspace = .slides
+        doc.boards = [Artboard(layers: [first, hidden]), Artboard(layers: [second])]
+        let request = NotesWriterRequest()
+        let targets = try request.targets(in: doc)
+        XCTAssertEqual(targets.map(\.root), [first.id, hidden.id, second.id])
+        XCTAssertEqual(try NotesWriterRequest.wordLimits(minutes: 1, slides: 7).reduce(0, +), 120)
+        var calls = 0, progress: [Int] = []
+        let scripts = try await NotesWriterRequest.drafts(for: targets, minutes: 1, progress: { progress.append($0) }) { context, prompt, parts in
+            XCTAssertTrue(context.contains("Selection scope"))
+            XCTAssertTrue(prompt.contains("40 words"))
+            guard case let .picture(data, mime)? = parts.first else { throw AssistantError("Missing slide image") }
+            XCTAssertEqual(mime, "image/png")
+            XCTAssertNotNil(NSBitmapImageRep(data: data))
+            calls += 1
+            return AssistantEdits(summary: calls == 1 ? String(repeating: "long ", count: 61) : "Notes \(calls)", operations: [])
+        }
+        XCTAssertEqual(calls, 4)
+        XCTAssertEqual(progress, [1, 2, 3])
+        let result = try request.applying(scripts, targets: targets, to: doc)
+        XCTAssertEqual(result.boards[0].layers[0].speakerNotes, "Notes 2")
+        XCTAssertEqual(result.boards[0].layers[1].speakerNotes, "Notes 3")
+        XCTAssertFalse(result.boards[0].layers[1].visible)
+        XCTAssertEqual(result.boards[1].layers[0].speakerNotes, "Notes 4")
+        var concurrent = doc
+        concurrent.boards[1].layers[0].speakerNotes = "Written by another presenter"
+        XCTAssertThrowsError(try request.applying(scripts, targets: targets, to: concurrent))
+        XCTAssertEqual(try NotesWriterRequest(slide: first.id).targets(in: concurrent).map(\.root), [first.id])
+    }
+
+    func testBulletsIndentWrappedLinesAndExportAsPowerPointParagraphs() throws {
+        var layer = Layer(kind: .text, name: "Body", x: 0, y: 0, width: 95, height: 45)
+        layer.readRichText(NSAttributedString(string: "• Existing item\nDruga stavka sa dužim tekstom", attributes: [.foregroundColor: NSColor.red]))
+        layer.formatBullets(.toggle, selection: nil)
+        XCTAssertEqual(layer.text, "• Existing item\n•\tDruga stavka sa dužim tekstom")
+        let range = (layer.text as NSString).range(of: "Druga")
+        layer.formatBullets(.indent, selection: CanvasTextSelection(layerID: layer.id, source: layer.text, range: range))
+        XCTAssertEqual(layer.text, "• Existing item\n\t•\tDruga stavka sa dužim tekstom")
+        let text = layer.attributedText
+        let start = (layer.text as NSString).range(of: "Druga").location
+        let style = try XCTUnwrap(text.attribute(.paragraphStyle, at: start, effectiveRange: nil) as? NSParagraphStyle)
+        XCTAssertGreaterThan(style.headIndent, layer.fontSize * 2)
+        XCTAssertEqual((text.attribute(.foregroundColor, at: start, effectiveRange: nil) as? NSColor)?.hex, NSColor.red.hex)
+        let xml = PowerPointShape.xml(layer, id: 2, name: layer.name, box: layer.rect, emu: { Int($0) }, points: 1)
+        XCTAssertEqual(xml.components(separatedBy: "<a:buChar").count - 1, 2)
+        XCTAssertTrue(xml.contains("lvl=\"1\""))
+        layer.formatBullets(.toggle, selection: nil)
+        XCTAssertEqual(layer.text, "Existing item\nDruga stavka sa dužim tekstom")
+    }
+}
+
+extension ChatGPTDesignTests {
+    @MainActor func testInlineBulletContinuationIndentAndExit() {
+        let field = CanvasTextView()
+        field.string = "•\tHello"
+        field.setSelectedRange(NSRange(location: field.string.utf16.count, length: 0))
+        field.insertNewline(nil)
+        XCTAssertEqual(field.string, "•\tHello\n•\t")
+        field.insertTab(nil)
+        XCTAssertEqual(field.string, "•\tHello\n\t•\t")
+        field.insertBacktab(nil)
+        XCTAssertEqual(field.string, "•\tHello\n•\t")
+        field.insertNewline(nil)
+        XCTAssertEqual(field.string, "•\tHello\n")
+    }
 }

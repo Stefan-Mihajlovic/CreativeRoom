@@ -113,6 +113,7 @@
 		AE6E9AD29AA751C7FCC4E5A1 /* LibraryAndLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468FE421BAFFD37FED639EB9 /* LibraryAndLayoutTests.swift */; };
 		AF0ED558A1B1FCEDCF2983AE /* LocalEditingToolsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AECF982F95B1EEDED68F8C67 /* LocalEditingToolsTests.swift */; };
 		B6E3EA057688E6DE31CA6BF3 /* DocumentTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24B1CFBD8CB49468645E046F /* DocumentTabs.swift */; };
+		B85689C7470C6C8C6BAA806F /* NotesWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 143B4AC73A3B4EBB1E7B1253 /* NotesWriter.swift */; };
 		BB73575D45B331515C84761E /* AccessibilityMotionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97D4943CFBF364AD4A04C9A5 /* AccessibilityMotionTests.swift */; };
 		BE82D32D892701E3C9A0075C /* VectorStudioTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B149E32455AB84C9FA5EECF /* VectorStudioTests.swift */; };
 		BF62109EDAAAF83E6363F09C /* CodexDesignClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4963BF6343D48D12923A9163 /* CodexDesignClient.swift */; };
@@ -132,6 +133,7 @@
 		D6A3695CDE341B0CF46C7089 /* ChatGPTDesignClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72458510A8B8A86580E4D018 /* ChatGPTDesignClient.swift */; };
 		D9F52A883163444642203DAD /* PrototypeInteraction.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD4F966FFB944B4CB640E020 /* PrototypeInteraction.swift */; };
 		DA9616B3CBC934A2C4B34CC9 /* MaterialIcons-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = E4DD514114CB0827C12EFF0A /* MaterialIcons-LICENSE.txt */; };
+		DBF1B3AF29E5AFAA2306F879 /* DesignAIConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56933BFE3A11D8B810D43CDF /* DesignAIConnection.swift */; };
 		DCA636979CB0B5C2D475510E /* DesignModelPickers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B00472CFBE59FA6B80DF87B /* DesignModelPickers.swift */; };
 		DF808A0CDE334B76C8B391C9 /* MockupStudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = F58695C7437C226945C199F9 /* MockupStudio.swift */; };
 		DFE16A77AA40AB646E03BB78 /* ChatGPTDesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4665E896EEF2D497853DF54 /* ChatGPTDesignTests.swift */; };
@@ -180,6 +182,7 @@
 		0B149E32455AB84C9FA5EECF /* VectorStudioTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VectorStudioTests.swift; sourceTree = "<group>"; };
 		0EB86A26023626300CC5DEB8 /* SVGExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SVGExport.swift; sourceTree = "<group>"; };
 		0FD40637AA8F409C78062AED /* Prototype.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Prototype.swift; sourceTree = "<group>"; };
+		143B4AC73A3B4EBB1E7B1253 /* NotesWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesWriter.swift; sourceTree = "<group>"; };
 		164634361868E71062B19E90 /* MockupMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockupMotion.swift; sourceTree = "<group>"; };
 		193A01B238465E64A3DEC66F /* Media.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media.swift; sourceTree = "<group>"; };
 		1977B4BB4892467F83978B20 /* ChatGPTLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTLogin.swift; sourceTree = "<group>"; };
@@ -221,6 +224,7 @@
 		534938B97159211DB989460A /* StudioBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioBanner.swift; sourceTree = "<group>"; };
 		53FBA66DF2E38AB664A22E51 /* Starter Designs */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "Starter Designs"; path = "Examples/Starter Designs"; sourceTree = SOURCE_ROOT; };
 		54E2D8B2DF254DF10DB099DA /* StudioProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioProfile.swift; sourceTree = "<group>"; };
+		56933BFE3A11D8B810D43CDF /* DesignAIConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignAIConnection.swift; sourceTree = "<group>"; };
 		5763D8DAC601BC8B2B31A683 /* ShaderGallery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShaderGallery.swift; sourceTree = "<group>"; };
 		593339FA4CD0EA84ED792CEB /* FigmaClipboard.header */ = {isa = PBXFileReference; path = FigmaClipboard.header; sourceTree = "<group>"; };
 		5BA312805D14610A211376B9 /* DesignVariables.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignVariables.swift; sourceTree = "<group>"; };
@@ -387,6 +391,7 @@
 				E03894199C37836525E2E9BB /* CompositingGroups.swift */,
 				3C67655B4BC0A12BD94A5667 /* CreativeRoomApp.swift */,
 				DF03AEF3C53C63870B979416 /* Design.swift */,
+				56933BFE3A11D8B810D43CDF /* DesignAIConnection.swift */,
 				B462CE17C08D8A1D8D1F0228 /* DesignChatAttachment.swift */,
 				CC95A73DDD3EC82C4BF0D79E /* DesignChatHistory.swift */,
 				DDF5C07ECCAA84CCDBD6758A /* DesignChatInput.swift */,
@@ -431,6 +436,7 @@
 				942DA193C3B07F427088F54A /* MockupSignatureSet.swift */,
 				F58695C7437C226945C199F9 /* MockupStudio.swift */,
 				B4439FFDF6066E97FD0BA869 /* ModelProvider.swift */,
+				143B4AC73A3B4EBB1E7B1253 /* NotesWriter.swift */,
 				5EF6E1FA101D20A41FCBA978 /* NumericDrag.swift */,
 				BF16F40641B982CC00FFD6C1 /* PageScene.swift */,
 				988E8CCB32347D2D0C64A117 /* Paint.swift */,
@@ -814,6 +820,7 @@
 				4D344D06EFEDCF90B8862DF8 /* CompositingGroups.swift in Sources */,
 				0609F8C7681B14A9E295DD64 /* CreativeRoomApp.swift in Sources */,
 				06CF39ACFA558A1782E2D92D /* Design.swift in Sources */,
+				DBF1B3AF29E5AFAA2306F879 /* DesignAIConnection.swift in Sources */,
 				4BE5B825F35EE90AED7D66EA /* DesignChatAttachment.swift in Sources */,
 				C3EC138C3A8DF6541A042926 /* DesignChatHistory.swift in Sources */,
 				F9E70C1CF7F07B0DE27EC12D /* DesignChatInput.swift in Sources */,
@@ -857,6 +864,7 @@
 				9F3DCC27941D3FB5276DCD7F /* MockupSignatureSet.swift in Sources */,
 				DF808A0CDE334B76C8B391C9 /* MockupStudio.swift in Sources */,
 				0A88CE6142DE79D1359D8BF3 /* ModelProvider.swift in Sources */,
+				B85689C7470C6C8C6BAA806F /* NotesWriter.swift in Sources */,
 				20F1187C8CB382A1511C551A /* NumericDrag.swift in Sources */,
 				4ADD732F6EA73CDCE7DDAADE /* PageScene.swift in Sources */,
 				03B8A2857882C82C1351F7B5 /* Paint.swift in Sources */,
@@ -1058,7 +1066,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 119;
+				CURRENT_PROJECT_VERSION = 120;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = CreativeRoom/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1093,7 +1101,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 119;
+				CURRENT_PROJECT_VERSION = 120;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = CreativeRoom/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (

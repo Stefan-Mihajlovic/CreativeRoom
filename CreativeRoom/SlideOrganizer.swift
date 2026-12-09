@@ -24,15 +24,24 @@ extension Design {
         let digits = max(2, String(visible.count).count)
         var offset = 0
         for p in boards.indices {
-            let page = boards[p], scene = page.scene
+            let page = boards[p]
             var labels: [UUID: String] = [:]
             for slide in page.slides where slide.visible {
                 offset += 1
                 labels[slide.id] = String(format: "%0*d / %0*d", digits, offset, digits, visible.count)
             }
-            for i in page.layers.indices where page.layers[i].isSlideNumber == true {
-                guard let label = scene.ancestors(of: page.layers[i].id).compactMap({ labels[$0] }).first,
-                      page.layers[i].text != label else { continue }
+            let numbered = page.layers.indices.filter { page.layers[$0].isSlideNumber == true }
+            guard !numbered.isEmpty else { continue }
+            // Numbering depends on ancestry alone. Rebuilding the drawing scene here makes
+            // every local movement and remote echo lay out all of the slide artwork again.
+            let parents = Dictionary(uniqueKeysWithValues: page.layers.compactMap { layer in
+                layer.parentID.map { (layer.id, $0) }
+            })
+            for i in numbered {
+                var ancestor = page.layers[i].parentID
+                var seen = Set<UUID>()
+                while let id = ancestor, labels[id] == nil, seen.insert(id).inserted { ancestor = parents[id] }
+                guard let label = ancestor.flatMap({ labels[$0] }), page.layers[i].text != label else { continue }
                 boards[p].layers[i].text = label
                 boards[p].layers[i].textRuns = nil
                 boards[p].layers[i].sizeToText()

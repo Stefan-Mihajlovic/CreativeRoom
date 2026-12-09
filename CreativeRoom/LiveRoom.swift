@@ -292,7 +292,7 @@ final class PeerProcess {
                 guard members[idx].access != .comment || edits.onlyComments else { send(.rejected(tag),id); return }
                 do {
                     let updated = try edits.applied(to:base)
-                    if let typed = edits.applyingTyping(to:doc.design) {
+                    if let typed = edits.applyingIncremental(to:doc.design) {
                         try checkSize(updated, increment:edits)
                         canonical = updated; doc.receiveShared(typed); broadcast(.commit(id,tag,edits))
                         break
@@ -326,10 +326,17 @@ final class PeerProcess {
             case let .commit(author,tag,patch) where phase == .joined:
                 guard let base = canonical else { return }
                 let tree = try patch.applied(to:base)
-                joinedDesign = try joinedDesign.flatMap { patch.applyingTyping(to:$0) } ?? tree.design()
+                let incremental = joinedDesign.flatMap { patch.applyingIncremental(to: $0) }
+                joinedDesign = try incremental ?? tree.design()
                 canonical = tree
-                if author == myID { pending.removeAll { $0.0 == tag } }
-                try rebase()
+                // Our first outstanding patch is already visible, followed by all later local input.
+                // A matching acknowledgement only advances the canonical revision.
+                if author == myID, incremental != nil, pending.first?.0 == tag, pending.first?.1 == patch {
+                    pending.removeFirst()
+                } else {
+                    if author == myID { pending.removeAll { $0.0 == tag } }
+                    try rebase()
+                }
             case let .rejected(tag):
                 pending.removeAll { $0.0 == tag }; try rebase(); notice = "An edit conflicted with another change and could not be applied."
             case let .cursor(peer,p) where validPointer(p) && peer != myID: receivePointer(p, from:peer)
@@ -342,7 +349,7 @@ final class PeerProcess {
         var visible = try joinedDesign ?? tree.design()
         for (_,op) in pending {
             let candidate = try op.applied(to:tree)
-            if let valid = op.applyingTyping(to:visible) ?? (try? candidate.design()) { tree = candidate; visible = valid }
+            if let valid = op.applyingIncremental(to:visible) ?? (try? candidate.design()) { tree = candidate; visible = valid }
         }
         document?.receiveShared(visible)
     }
@@ -359,13 +366,13 @@ final class PeerProcess {
     func local(_ previous: Design, _ next: Design) {
         guard hosting || phase == .joined else { return }
         do {
-            if let typing = LiveEdits.typing(previous,next), let base = canonical {
+            if let patch = LiveEdits.typing(previous,next) ?? LiveEdits.movement(previous,next), let base = canonical {
                 let tag = UUID()
                 if hosting {
-                    let updated = try typing.applied(to:base)
-                    try checkSize(updated, increment:typing); canonical = updated
-                    broadcast(.commit(myID,tag,typing))
-                } else { pending.append((tag,typing)); send(.edit(tag,typing),hostID) }
+                    let updated = try patch.applied(to:base)
+                    try checkSize(updated, increment:patch); canonical = updated
+                    broadcast(.commit(myID,tag,patch))
+                } else { pending.append((tag,patch)); send(.edit(tag,patch),hostID) }
                 return
             }
             let after = try LiveValue.tree(next)

@@ -137,6 +137,23 @@ final class LiveRoomTests: XCTestCase {
             try XCTUnwrap(NSEvent.mouseEvent(with:type,location:canvas.convert(CGPoint(x:300+x,y:190+y),to:nil),
                 modifierFlags:[],timestamp:0,windowNumber:window.windowNumber,context:nil,eventNumber:1,clickCount:1,pressure:0))
         }
+        func arrow(_ code: UInt16, repeats: Int) throws {
+            let character = code == 124 ? "\u{F703}" : "\u{F702}"
+            for index in 0..<repeats {
+                canvas.updateDocumentBoard(a.design.boards[0])
+                let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, characters: character, charactersIgnoringModifiers: character,
+                    isARepeat: index > 0, keyCode: code))
+                canvas.keyDown(with: event)
+            }
+        }
+        try arrow(124, repeats: 24)
+        try await until("Arrow repeats did not converge") {
+            docs.allSatisfy { abs($0.design.boards[0].layers[0].x - card.x - 24 * NudgePreferences.amount(large: false)) < 0.001 }
+        }
+        try arrow(123, repeats: 24)
+        try await until("Reverse movement did not converge") { docs.allSatisfy { $0.design.boards[0].layers[0].x == card.x } }
+        canvas.updateDocumentBoard(a.design.boards[0])
         let corner = CGPoint(x:card.x-10,y:card.y-10)
         let turned = corner.applying(Layer.turn(39, about:CGPoint(x:card.rect.midX,y:card.rect.midY)))
         canvas.mouseDown(with:try mouse(.leftMouseDown,corner.x,corner.y))
@@ -205,5 +222,28 @@ final class LiveRoomTests: XCTestCase {
         try await until("Session remained open after host left") { !a.room.running }
         try await until("Guest tab remained open after host ended the session") { !DocumentTabs.shared.items.contains { $0.document === reviewer } }
         XCTAssertEqual(a.design.boards[0].layers[0].x,123)
+    }
+}
+
+extension LiveRoomTests {
+    func testMultiLayerMovesMatchWirePatchesWithoutSendingEmbeddedImages() throws {
+        var left = Layer(kind: .image, name: "Artwork", x: 0, y: 0, width: 400, height: 240)
+        left.imageData = Data(repeating: 42, count: 2 << 20)
+        var right = left
+        right.id = UUID()
+        var original = Design()
+        original.boards[0].layers = [left, right]
+        var moved = original
+        moved.boards[0].layers[0].x += 1
+        moved.boards[0].layers[1].y -= 10
+        let patch = try XCTUnwrap(LiveEdits.movement(original, moved))
+        XCTAssertLessThan(try JSONEncoder().encode(patch).count, 1024)
+        XCTAssertEqual(patch.applyingIncremental(to: original), moved)
+        var concurrent = original
+        concurrent.boards[0].layers[0].name = "Collaborator's name"
+        concurrent.boards[0].layers.removeLast()
+        XCTAssertEqual(patch.applyingIncremental(to: concurrent), try patch.applied(to: LiveValue.tree(concurrent)).design())
+        moved.boards[0].layers[0].fill = "123456"
+        XCTAssertNil(LiveEdits.movement(original, moved))
     }
 }
