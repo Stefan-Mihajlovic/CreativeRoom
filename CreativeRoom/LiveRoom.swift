@@ -47,9 +47,10 @@ struct RoomMember: Codable, Equatable, Identifiable {
 }
 struct RoomPointer: Codable { var page: UUID; var point: CGPoint?; var camera: RoomCamera?; var selection: Set<UUID>?; var draft: RoomDraft? }
 enum RoomPacket: Codable {
-    case hello(StudioIdentity), profile(StudioIdentity), roster([RoomMember])
-    case welcome(String, String, LiveValue, [RoomMember]) // guest ID, document title, snapshot, roster
+    case hello(StudioIdentity, streamsMedia: Bool? = nil), profile(StudioIdentity), roster([RoomMember])
+    case welcome(String, String, LiveValue, [RoomMember], streamsMedia: Bool? = nil) // guest ID, document title, snapshot, roster
     case edit(UUID, LiveEdits), commit(String, UUID, LiveEdits), rejected(UUID)
+    case mediaBlock(RoomMediaBlock)
     case cursor(String, RoomPointer)
 }
 
@@ -81,6 +82,7 @@ final class PeerProcess {
         let stream = output.fileHandleForReading, deliver = event
         reader.async {
             var buffer = Data()
+            let messages = RoomMessageReader()
             do {
                 // Pipe reads must return a partial line immediately (a cursor or invite is tiny).
                 var chunk = [UInt8](repeating:0,count:65536)
@@ -94,7 +96,7 @@ final class PeerProcess {
                         buffer.append(part[begin..<newline]); begin = part.index(after:newline)
                         guard buffer.count < 65 << 20 else { throw CocoaError(.fileReadTooLarge) }
                         let msg: PeerIO
-                        do { msg = try JSONDecoder().decode(PeerIO.self, from: buffer) }
+                        do { msg = try messages.message(buffer) }
                         catch {
                             guard let raw = try JSONSerialization.jsonObject(with: buffer) as? [String:Any],
                                   raw["kind"] as? String == "message", let id = raw["id"] as? String else { throw error }
@@ -110,13 +112,17 @@ final class PeerProcess {
         }
         send(setup)
     }
-    func send(_ cmd: PeerIO) {
+    func send(_ cmd: PeerIO, streamMedia: Bool = false) {
         let handle = input.fileHandleForWriting, deliver = event
         writer.async {
             do {
-                var bytes = try JSONEncoder().encode(cmd)
-                guard bytes.count < 64 << 20 else { throw CocoaError(.fileReadTooLarge) }
-                bytes.append(10); try handle.write(contentsOf:bytes)
+                try RoomMessageWriter.write(cmd, streamMedia: streamMedia) { data in
+                    var bytes = data
+                    bytes.append(10)
+                    try handle.write(contentsOf: bytes)
+                }
+            } catch let error as CocoaError where error.code == .fileReadTooLarge && cmd.id != nil {
+                DispatchQueue.main.async { deliver(PeerIO(kind: "oversized", id: cmd.id)) }
             } catch { DispatchQueue.main.async { deliver(PeerIO(kind:"error", detail:"Could not send the update. The local document is still available.")) } }
         }
     }
@@ -140,6 +146,7 @@ final class PeerProcess {
     @Published private(set) var following: String?
     let followUpdates = PassthroughSubject<RoomCamera,Never>()
     var commentOnly: Bool { phase == .joined && members.first { $0.id == myID }?.access == .comment }
+    private var streamingPeers = Set<String>()
     private var peerAccess: [String:RoomAccess] = [:]
     private var commentSecret = ""
     private var localCamera: RoomCamera?
@@ -161,6 +168,7 @@ final class PeerProcess {
     private var pending: [(UUID,LiveEdits)] = []
     private var profileChanges: AnyCancellable?
     private var lastPointer = Date.distantPast
+    private var lastSetupActivity = Date()
     private var setupTimeout: Task<Void,Never>?
     var running: Bool { phase != .offline }
     var connected: Bool { phase == .hosting || phase == .joined }
@@ -175,7 +183,7 @@ final class PeerProcess {
             self.secret = invitation?.secret ?? identity!.editSecret
             if invitation == nil {
                 let tree = try LiveValue.tree(document.design)
-                sizeEstimate = try JSONEncoder().encode(tree).count
+                sizeEstimate = try RoomMedia().encoder().encode(tree).count
                 guard sizeEstimate < 60 << 20 else { throw CocoaError(.fileReadTooLarge) }
                 commentSecret = identity!.commentSecret
                 canonical = tree
@@ -190,10 +198,16 @@ final class PeerProcess {
             bridge = proc
             try proc.start(PeerIO(kind:invitation == nil ? "host" : "join",route:invitation?.route,secret:secret,commentSecret:invitation == nil ? commentSecret : nil,identityKey:identity?.identityKey))
             profileChanges = self.profile.$identity.dropFirst().sink { [weak self] profile in self?.profileChanged(profile) }
+            lastSetupActivity = Date()
             setupTimeout = Task { [weak self] in
-                try? await Task.sleep(for:.seconds(50))
-                guard !Task.isCancelled, let self, self.generation == token, !self.connected else { return }
-                self.connectionFailed("Connection timed out. Check that the host has started the session, then try again from Home.")
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(50))
+                    guard !Task.isCancelled, let self, self.generation == token, !self.connected else { return }
+                    if Date().timeIntervalSince(self.lastSetupActivity) >= 50 {
+                        self.connectionFailed("Connection timed out. Check that the host has started the session, then try again from Home.")
+                        return
+                    }
+                }
             }
         } catch { connectionFailed("Could not start this session: " + error.localizedDescription) }
     }
@@ -214,7 +228,7 @@ final class PeerProcess {
         }
         generation = UUID(); setupTimeout?.cancel(); setupTimeout = nil; bridge?.stop(); bridge = nil
         drafts.removeAll(); draftChanges.send(); profileChanges = nil; phase = .offline; members = []; invite = nil; pointers = [:]; pending = []
-        pendingCamera?.cancel(); pendingCamera = nil; following = nil; peerAccess = [:]
+        pendingCamera?.cancel(); pendingCamera = nil; following = nil; peerAccess = [:]; streamingPeers.removeAll()
         commentInvite = nil; commentSecret = ""; joinedDesign = nil; sizeEstimate = 0; canonical = nil; secret = ""; myID = ""; hostID = ""; nextColor = 1; notice = reason; redraw.send()
     }
     func leaveSession() {
@@ -239,7 +253,7 @@ final class PeerProcess {
             } else { DocumentTabs.shared.close(document.session) }
         }
     }
-    private func send(_ p: RoomPacket, _ recipient: String) { bridge?.send(PeerIO(kind:"send",id:recipient,packet:p)) }
+    private func send(_ p: RoomPacket, _ recipient: String) { bridge?.send(PeerIO(kind:"send",id:recipient,packet:p), streamMedia: streamingPeers.contains(recipient)) }
     private func broadcast(_ p: RoomPacket, except: String? = nil) {
         for member in members where member.id != myID && member.id != except { send(p,member.id) }
     }
@@ -253,9 +267,16 @@ final class PeerProcess {
             if msg.relay == false { notice = "Internet relay unavailable. This invite may work only on reachable networks." }
         case "up":
             if hosting, let id = msg.id, let commenter = msg.commenter { peerAccess[id] = commenter ? .comment : .edit }
-            if phase == .joining, let id = msg.id { hostID = id; send(.hello(self.profile.identity),id) }
+            if phase == .joining, let id = msg.id { hostID = id; lastSetupActivity = Date(); send(.hello(self.profile.identity, streamsMedia: true),id) }
+        case "progress":
+            if phase == .joining, msg.id == hostID { lastSetupActivity = Date() }
+        case "oversized":
+            let reason = "The shared update is too large for this connection. Make sure both editors have the latest CreativeRoom update."
+            if hosting, let id = msg.id { notice = reason; bridge?.send(PeerIO(kind: "drop", id: id)) }
+            else { stop(reason) }
         case "down":
             guard let id = msg.id else { return }
+            streamingPeers.remove(id)
             if hosting {
                 drafts[id] = nil; draftChanges.send(); peerAccess[id] = nil; if following == id { following = nil }; members.removeAll { $0.id == id }; pointers[id] = nil; broadcast(.roster(members)); redraw.send()
             } else if id == hostID { hostDisconnected() }
@@ -276,10 +297,11 @@ final class PeerProcess {
     private func handle(_ packet: RoomPacket, from id: String) throws {
         guard let doc = document else { return }
         if hosting {
-            if case let .hello(profile) = packet {
+            if case let .hello(profile, streamsMedia) = packet {
                 guard let access = peerAccess[id], profile.valid, !members.contains(where: { $0.id == id }), let canonical else { return }
+                if streamsMedia == true { streamingPeers.insert(id) }
                 members.append(RoomMember(id:id, profile:profile, colorIndex:nextColor, access:access)); nextColor += 1
-                send(.welcome(id,doc.tabTitle,canonical,members),id)
+                send(.welcome(id,doc.tabTitle,canonical,members, streamsMedia: true),id)
                 broadcast(.roster(members),except:id)
                 for (peer,var p) in pointers { p.draft = drafts[peer]?.1; send(.cursor(peer,p),id) }
                 return
@@ -298,8 +320,11 @@ final class PeerProcess {
                         break
                     }
                     let design = try updated.design()
-                    try checkSize(updated)
-                    canonical = updated; doc.receiveShared(design); broadcast(.commit(id,tag,LiveEdits(base,updated)))
+                    // Older editors send inline pixels. Restore binary leaves before
+                    // saving the host snapshot or forwarding it to newer editors.
+                    let snapshot = streamingPeers.contains(id) ? updated : try LiveValue.tree(design)
+                    try checkSize(snapshot)
+                    canonical = snapshot; doc.receiveShared(design); broadcast(.commit(id,tag,LiveEdits(base,snapshot)))
                 } catch { send(.rejected(tag),id) }
             case let .cursor(_,p) where validPointer(p) && (p.draft == nil || members[idx].access != .comment):
                 receivePointer(p, from:id); broadcast(.cursor(id,p),except:id)
@@ -307,9 +332,10 @@ final class PeerProcess {
             }
         } else if id == hostID {
             switch packet {
-            case let .welcome(assigned,title,tree,roster) where phase == .joining:
+            case let .welcome(assigned,title,tree,roster,streamsMedia) where phase == .joining:
                 let design = try tree.design()
                 guard roster.allSatisfy({ $0.profile.valid && $0.colorIndex >= 0 }), roster.contains(where: { $0.id == assigned }) else { throw CocoaError(.fileReadCorruptFile) }
+                if streamsMedia == true { streamingPeers.insert(id) }
                 canonical = tree; joinedDesign = design; myID = assigned; members = roster; doc.receiveShared(design); doc.displayName = String(title.prefix(100)) + " (shared)"; phase = .joined
                 if let invitation = joinedInvitation, let host = roster.first(where: { $0.id == "host" }) {
                     connections.remember(invitation, title: title, host: host.profile, workspace: design.workspace ?? .design,
@@ -358,7 +384,7 @@ final class PeerProcess {
         // snapshot again only near the limit or after a structural change.
         if let increment { sizeEstimate += try JSONEncoder().encode(increment).count }
         if increment == nil || sizeEstimate >= 60 << 20 {
-            let actual = try JSONEncoder().encode(tree).count
+            let actual = try RoomMedia().encoder().encode(tree).count
             guard actual < 60 << 20 else { throw CocoaError(.fileReadTooLarge) }
             sizeEstimate = actual
         }

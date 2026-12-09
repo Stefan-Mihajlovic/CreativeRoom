@@ -3,7 +3,7 @@ import Foundation
 // Keys address properties; IDs address pages, layers, stops and comments independently
 // of their current index. Reordering a known subset keeps concurrently inserted items.
 enum LiveValue: Codable, Equatable {
-    case object([String: LiveValue]), list([LiveValue]), string(String), number(Double), bool(Bool), null
+    case object([String: LiveValue]), list([LiveValue]), string(String), number(Double), bool(Bool), bytes(Data), null
     init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
         if c.decodeNil() { self = .null }
@@ -11,6 +11,8 @@ enum LiveValue: Codable, Equatable {
         else if let v = try? c.decode(Double.self) { self = .number(v) }
         else if let v = try? c.decode(String.self) { self = .string(v) }
         else if let v = try? c.decode([LiveValue].self) { self = .list(v) }
+        else if let media = decoder.userInfo[RoomMedia.context] as? RoomMedia,
+                let ref = try? c.decode(RoomMedia.Reference.self) { self = .bytes(try media.bytes(ref)) }
         else { self = .object(try c.decode([String: LiveValue].self)) }
     }
     func encode(to encoder: Encoder) throws {
@@ -21,13 +23,20 @@ enum LiveValue: Codable, Equatable {
         case let .string(v): try c.encode(v)
         case let .number(v): try c.encode(v)
         case let .bool(v): try c.encode(v)
+        case let .bytes(v): try c.encode(v)
         case .null: try c.encodeNil()
         }
     }
     var id: String? { if case let .object(o) = self, case let .string(s) = o["id"] { return s }; return nil }
-    static func tree<T: Encodable>(_ value: T) throws -> Self { try JSONDecoder().decode(Self.self, from: JSONEncoder().encode(value)) }
+    static func tree<T: Encodable>(_ value: T) throws -> Self {
+        let media = RoomMedia()
+        let structure = try media.encoder().encode(value)
+        return try media.decoder().decode(Self.self, from: structure)
+    }
     func design() throws -> Design {
-        let value = try JSONDecoder().decode(Design.self, from: JSONEncoder().encode(self))
+        let media = RoomMedia()
+        let structure = try media.encoder().encode(self)
+        let value = try media.decoder().decode(Design.self, from: structure)
         guard value.hasReadableStructure else { throw CocoaError(.fileReadCorruptFile) }
         return value
     }

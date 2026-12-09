@@ -80,6 +80,7 @@
 		754CF61140B7D0214C3AE003 /* LiveEdits.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E867C4F9653934619BC7F30 /* LiveEdits.swift */; };
 		77F6CE262234EFD966CBA661 /* CanvasMetalScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = A596025CCEAB0D6D560CAEDD /* CanvasMetalScene.swift */; };
 		79B966E9CD94D13DAE9E9324 /* AppearanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1CE73AEC702E89215D14EE3 /* AppearanceTests.swift */; };
+		7FC50F6F9665F7527E769C61 /* RoomMedia.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AE8C1BE9769DD8A2740259F /* RoomMedia.swift */; };
 		80DC95D7AD9F05BDA7D44BF6 /* GradientEditing.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3DAA9D8A13FE99753E48E8C /* GradientEditing.swift */; };
 		81E748D318E977120E8310F5 /* ClaudeDesignClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BB732866BA1DD4E87141BA3 /* ClaudeDesignClient.swift */; };
 		8372777F72BAE1D6984124A7 /* FigmaClipboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 237EE6397FDFD3808FCF2FFF /* FigmaClipboard.swift */; };
@@ -251,6 +252,7 @@
 		724CAC3B4306097FDB29F538 /* AntigravityDesignClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AntigravityDesignClient.swift; sourceTree = "<group>"; };
 		76FF7A6D370850E4649FBA4F /* SharedRoomLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedRoomLibrary.swift; sourceTree = "<group>"; };
 		7AA4A942335FB11C30CE5685 /* MediaWorkspaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaWorkspaceTests.swift; sourceTree = "<group>"; };
+		7AE8C1BE9769DD8A2740259F /* RoomMedia.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomMedia.swift; sourceTree = "<group>"; };
 		7D7F7D419FE1B3D0AA79E291 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		7DFEFC99A1361FC061CEFDB4 /* FigmaClipboardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FigmaClipboardTests.swift; sourceTree = "<group>"; };
 		7F0A756051B6ABA8373FA09A /* Sparkle-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Sparkle-LICENSE.txt"; sourceTree = "<group>"; };
@@ -450,6 +452,7 @@
 				28E3FBBAE7CAAE4DF3A722D7 /* QuickCommands.swift */,
 				C664F79C5CCA86B8CCC98758 /* Resize.swift */,
 				39ED2EE9EC378A26692031EB /* RichText.swift */,
+				7AE8C1BE9769DD8A2740259F /* RoomMedia.swift */,
 				2D59729315FDC9BDF1B52AA2 /* SelectionColors.swift */,
 				B47BDF9F34153F10F3B3F6D8 /* SelectionTools.swift */,
 				892C0D09D4F79DCF74329FB9 /* ShaderEffects.swift */,
@@ -877,6 +880,7 @@
 				2469714191720B41B0250C42 /* QuickCommands.swift in Sources */,
 				9E793488CE9D4EDBF048F17C /* Resize.swift in Sources */,
 				E273761026DD4DAAAF08389F /* RichText.swift in Sources */,
+				7FC50F6F9665F7527E769C61 /* RoomMedia.swift in Sources */,
 				F5F71B4E15017E18EBD89300 /* SVGExport.swift in Sources */,
 				1874834C0C95806D5A8306C4 /* SelectionColors.swift in Sources */,
 				6D26662DA515DF4372842D53 /* SelectionTools.swift in Sources */,
@@ -1066,7 +1070,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 120;
+				CURRENT_PROJECT_VERSION = 121;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = CreativeRoom/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1101,7 +1105,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 120;
+				CURRENT_PROJECT_VERSION = 121;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = CreativeRoom/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (

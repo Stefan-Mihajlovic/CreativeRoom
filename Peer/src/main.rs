@@ -172,10 +172,14 @@ async fn run() -> Result<()> {
         if cmd["kind"] == "drop" { peers.lock().unwrap().remove(id); continue; }
         let data = serde_json::to_vec(&cmd["packet"])?;
         ensure!(data.len() <= LIMIT, "Message exceeds the 64 MiB transport limit");
-        let mut map = peers.lock().unwrap();
-        if let Some(tx) = map.get(id) {
-            // A stalled receiver must not block other peers or silently miss document edits.
-            if tx.try_send(data).is_err() { map.remove(id); }
+        let recipient = peers.lock().unwrap().get(id).cloned();
+        if let Some(tx) = recipient {
+            // Large assets legitimately fill the outgoing queue. Wait for the
+            // QUIC writer to drain it instead of disconnecting a healthy guest.
+            if !matches!(timeout(Duration::from_secs(45), tx.send(data)).await, Ok(Ok(()))) {
+                let mut map = peers.lock().unwrap();
+                if map.get(id).is_some_and(|current| current.same_channel(&tx)) { map.remove(id); }
+            }
         }
     }
     ep.close().await;

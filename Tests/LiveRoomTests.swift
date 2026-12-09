@@ -247,3 +247,110 @@ extension LiveRoomTests {
         XCTAssertNil(LiveEdits.movement(original, moved))
     }
 }
+
+extension LiveRoomTests {
+    @MainActor func testImagesFromFileAndPasteRemainEditableForCurrentAndLateGuests() async throws {
+        let host = RoomDocument(), editor = RoomDocument(), late = RoomDocument()
+        let docs = [host, editor, late]
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer {
+            docs.forEach { $0.room.stop() }
+            try? FileManager.default.removeItem(at: directory)
+        }
+        for doc in docs {
+            doc.room.connections = SharedRoomLibrary(directory: directory.appendingPathComponent(doc.session.uuidString))
+        }
+        func waitFor(_ description: String, _ ready: () -> Bool) async throws {
+            let end = Date().addingTimeInterval(75)
+            while !ready(), Date() < end { try await Task.sleep(for: .milliseconds(25)) }
+            guard ready() else {
+                XCTFail(description + " " + docs.map { $0.room.notice ?? String(describing: $0.room.phase) }.joined(separator: ", "))
+                throw CocoaError(.coderInvalidValue)
+            }
+        }
+        host.room.start()
+        try await waitFor("Host invitation") { host.room.invite != nil }
+        let invitation = try XCTUnwrap(host.room.invite.flatMap(RoomInvitation.init))
+        editor.room.start(invitation: invitation)
+        try await waitFor("First guest") { editor.room.phase == .joined }
+
+        // A lossless bitmap large enough to span more than one full transport queue.
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 3072, pixelsHigh: 3072,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 32))
+        memset(try XCTUnwrap(bitmap.bitmapData), 255, bitmap.bytesPerRow * bitmap.pixelsHigh)
+        let tiff = try XCTUnwrap(bitmap.tiffRepresentation(using: .none, factor: 1))
+        XCTAssertGreaterThan(tiff.count, 32 << 20)
+        let file = directory.appendingPathComponent("Artwork.tiff")
+        try tiff.write(to: file)
+        var design = host.design
+        let artwork = try MediaImport.imageLayer(file)
+        design.boards[0].layers.append(artwork)
+        host.replace(with: design)
+        try await waitFor("File import reached the editor") { editor.design == design }
+        try FileManager.default.removeItem(at: file)
+
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        XCTAssertTrue(pasteboard.setData(png, forType: .png))
+        let canvas = DrawingView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+        canvas.board = editor.design.boards[0]
+        canvas.liveRoom = editor.room
+        canvas.commit = { board in
+            var edited = editor.design
+            edited.boards[0] = board
+            editor.replace(with: edited)
+        }
+        canvas.pasteLayers(.normal, from: pasteboard)
+        try await waitFor("Guest paste reached the host") {
+            host.design.boards[0].layers.count == 2 && host.design == editor.design
+        }
+        XCTAssertEqual(host.design.boards[0].layers[1].paint?.imageData, png)
+        // Original crop pixels and visible fill together exceed the former 64 MiB message size.
+        design = host.design
+        design.boards[0].layers[0].paint?.originalImageData = tiff
+        host.replace(with: design)
+        late.room.start(invitation: invitation)
+        try await waitFor("Late guest received the full canvas") { docs.allSatisfy { $0.design == design && $0.room.connected } }
+        let paint = try XCTUnwrap(late.design.boards[0].layers[0].paint)
+        XCTAssertEqual(paint.renderedImage?.size, artwork.rect.size)
+        XCTAssertEqual(paint.originalImageData, tiff)
+        var moved = late.design
+        moved.boards[0].layers[0].x += 15
+        moved.boards[0].layers[1].paint?.imagePlacement = CGRect(x: 0.1, y: 0.2, width: 0.8, height: 0.8)
+        late.replace(with: moved)
+        try await waitFor("Remote image edits converged") { docs.allSatisfy { $0.design == moved } }
+    }
+}
+
+extension LiveRoomTests {
+    func testLegacyRoomMediaAndIncompleteTransfers() throws {
+        enum LegacyGreeting: Codable { case hello(StudioIdentity) }
+        let user = StudioIdentity(name: "Alex", username: "alex", photo: nil)
+        let decoder = JSONDecoder(), encoder = JSONEncoder()
+        let oldHello = try encoder.encode(LegacyGreeting.hello(user))
+        guard case let .hello(identity, capability) = try decoder.decode(RoomPacket.self, from: oldHello) else { return XCTFail() }
+        XCTAssertEqual(identity, user)
+        XCTAssertNil(capability)
+        let newHello = try encoder.encode(RoomPacket.hello(user, streamsMedia: true))
+        guard case let .hello(legacyIdentity) = try decoder.decode(LegacyGreeting.self, from: newHello) else { return XCTFail() }
+        XCTAssertEqual(legacyIdentity, user)
+
+        var design = Design()
+        design.boards[0].layers = [Layer(kind: .image, name: "Inline", x: 0, y: 0, width: 2, height: 2,
+                                        paint: LayerPaint(image: Data([0, 1, 2])))]
+        let tree = try LiveValue.tree(design)
+        let inline = try decoder.decode(LiveValue.self, from: encoder.encode(tree))
+        XCTAssertEqual(try inline.design(), design)
+        var inbox = RoomMediaInbox()
+        let chunk = Data(repeating: 2, count: RoomMediaBlock.chunkSize)
+        let start = RoomMediaBlock(index: 0, offset: 0, total: chunk.count + 1, data: chunk)
+        try inbox.append(start)
+        XCTAssertThrowsError(try inbox.finish())
+        XCTAssertThrowsError(try inbox.append(start))
+        try inbox.append(RoomMediaBlock(index: 0, offset: chunk.count, total: chunk.count + 1, data: Data([3])))
+        XCTAssertEqual(try inbox.finish().assets, [chunk + Data([3])])
+    }
+}
