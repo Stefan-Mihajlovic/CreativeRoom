@@ -178,7 +178,7 @@ enum SlideExport {
         }
         let normalized = (text ?? "").replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         let paragraphs = normalized.components(separatedBy: "\n").map { line in
-            line.isEmpty ? "<a:p/>" : #"<a:p><a:r><a:t xml:space="preserve">\#(PowerPointShape.escaped(line))</a:t></a:r></a:p>"#
+            line.isEmpty ? "<a:p/>" : #"<a:p><a:r><a:t>\#(PowerPointShape.escaped(line))</a:t></a:r></a:p>"#
         }.joined()
         let previewRect = fit(slideSize, in: CGSize(width: 5_943_600, height: 3_657_600)).offsetBy(dx: 457_200, dy: 457_200)
         let preview = placeholder(2, type: "sldImg", name: "Slide Image", rect: previewRect)
@@ -217,9 +217,12 @@ enum SlideExport {
             let path = "notesMasters/notesMaster1.xml"
             notesMasterID = #"<p:notesMasterIdLst><p:notesMasterId r:id="notesMaster"/></p:notesMasterIdLst>"#
             links += relationship("notesMaster", "notesMaster", path)
-            types += override(path, "presentationml.notesMaster")
+            // PowerPoint repairs a package if the notes master shares the slide master's theme part.
+            try FileManager.default.copyItem(at: folder.appendingPathComponent("ppt/theme/theme1.xml"),
+                                             to: folder.appendingPathComponent("ppt/theme/theme2.xml"))
+            types += override(path, "presentationml.notesMaster") + override("theme/theme2.xml", "theme")
             try put(notesPage(text: nil, slideSize: size), at: "ppt/" + path, in: folder)
-            try put(relationships(relationship("theme", "theme", "../theme/theme1.xml")),
+            try put(relationships(relationship("theme", "theme", "../theme/theme2.xml")),
                     at: "ppt/notesMasters/_rels/notesMaster1.xml.rels", in: folder)
         }
         for (index, page) in pages.enumerated() {
@@ -245,18 +248,19 @@ enum SlideExport {
                 let pictureRect = picture.bounds.map {
                     CGRect(x: rect.minX + $0.minX * scale, y: rect.minY + $0.minY * scale, width: $0.width * scale, height: $0.height * scale)
                 } ?? rect
-                let name = picture.morphName ?? "Artwork " + String(i + 1)
+                let name = PowerPointShape.escaped(picture.morphName ?? picture.layerName ?? "Artwork " + String(i + 1))
                 if let layer = picture.native {
                     pictures += PowerPointShape.xml(layer, id: i + 2, name: picture.morphName ?? layer.name,
-                                                    box: pictureRect, emu: emu, points: scale * 960 / max(size.width, size.height))
+                                                    box: pictureRect, emu: emu, points: scale * 960 / max(size.width, size.height), placement: picture.placement)
                     continue
                 }
                 let rid = "artwork" + String(i+1)
                 slideRels += relationship(rid, "image", "../media/" + picture.file)
+                let geometry = picture.placement?.geometry ?? #"<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>"#
                 pictures += """
                 <p:pic><p:nvPicPr><p:cNvPr id="\(i+2)" name="\(name)"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>
-                <p:blipFill><a:blip r:embed="\(rid)"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>
-                <p:spPr><a:xfrm><a:off x="\(emu(pictureRect.minX))" y="\(emu(pictureRect.minY))"/><a:ext cx="\(emu(pictureRect.width))" cy="\(emu(pictureRect.height))"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>
+                <p:blipFill><a:blip r:embed="\(rid)">\(picture.imageAlpha)</a:blip>\(picture.crop)<a:stretch><a:fillRect/></a:stretch></p:blipFill>
+                <p:spPr><a:xfrm\(picture.placement?.transform ?? "")><a:off x="\(emu(pictureRect.minX))" y="\(emu(pictureRect.minY))"/><a:ext cx="\(emu(pictureRect.width))" cy="\(emu(pictureRect.height))"/></a:xfrm>\(geometry)</p:spPr></p:pic>
                 """
             }
             let xml = """

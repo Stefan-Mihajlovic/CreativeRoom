@@ -108,6 +108,11 @@ final class LocalEditingToolsTests: XCTestCase {
         func document(_ path: String) throws -> XMLDocument {
             try XMLDocument(contentsOf: folder.appendingPathComponent("ppt/" + path))
         }
+        let themeQuery = "//*[substring-after(@Type,'relationships/')='theme']/@Target"
+        let slideTheme = try XCTUnwrap(document("slideMasters/_rels/slideMaster1.xml.rels").nodes(forXPath: themeQuery).first?.stringValue)
+        let notesTheme = try XCTUnwrap(document("notesMasters/_rels/notesMaster1.xml.rels").nodes(forXPath: themeQuery).first?.stringValue)
+        XCTAssertNotEqual(slideTheme, notesTheme)
+        XCTAssertNoThrow(try document("notesMasters/" + notesTheme))
         for (number, expected) in [(1, lines), (3, ["Treći slajd"])] {
             let rels = try document("slides/_rels/slide\(number).xml.rels")
             let target = try XCTUnwrap(rels.nodes(forXPath: "//*[@Id='notes']/@Target").first?.stringValue)
@@ -125,6 +130,13 @@ final class LocalEditingToolsTests: XCTestCase {
         var doc = DesignWorkspace.slides.newDocument()
         doc.boards[0].layers[1].text = "Prvi & drugi\nČetvrti"
         doc.boards[0].layers.append(Layer(kind: .ellipse, name: "Diagram", x: 300, y: 310, width: 60, height: 40, fill: "4488CC", parentID: doc.boards[0].slides[0].id))
+        // A wide photo cropped into a rotated square must retain both its original pixels and its display size.
+        let pixels = try BoardRenderer.png(Artboard(width: 80, height: 40, background: "3377AA"))
+        var photo = Layer(kind: .rectangle, name: "Photo & crop", x: 150, y: 100, width: 40, height: 40,
+                          parentID: doc.boards[0].slides[0].id)
+        photo.setFills([LayerPaint(image: pixels)])
+        photo.rotation = 30
+        doc.boards[0].layers.append(photo)
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pptx")
         defer { try? FileManager.default.removeItem(at: file) }
         try await SlideExport.write(doc, format: .pptx, to: file)
@@ -136,6 +148,17 @@ final class LocalEditingToolsTests: XCTestCase {
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         unzip.waitUntilExit()
         let xml = try XMLDocument(data: data)
+        let picture = try XCTUnwrap(xml.nodes(forXPath: "//p:pic").first as? XMLElement)
+        XCTAssertEqual(try picture.nodes(forXPath: "p:nvPicPr/p:cNvPr/@name").first?.stringValue, "Photo & crop")
+        let source = try XCTUnwrap(picture.nodes(forXPath: "p:blipFill/a:srcRect").first as? XMLElement)
+        XCTAssertEqual(source.attribute(forName: "l")?.stringValue, "25000")
+        XCTAssertEqual(source.attribute(forName: "r")?.stringValue, "25000")
+        let transform = try XCTUnwrap(picture.nodes(forXPath: "p:spPr/a:xfrm").first as? XMLElement)
+        XCTAssertEqual(abs(Int(transform.attribute(forName: "rot")?.stringValue ?? "") ?? 0), 1800000)
+        let extent = try XCTUnwrap(transform.nodes(forXPath: "a:ext").first as? XMLElement)
+        let side = String(Int((40 * 12192000 / doc.boards[0].slides[0].width).rounded()))
+        XCTAssertEqual(extent.attribute(forName: "cx")?.stringValue, side)
+        XCTAssertEqual(extent.attribute(forName: "cy")?.stringValue, side)
         XCTAssertTrue(xml.xmlString.contains("Prvi &amp; drugi"))
         XCTAssertTrue(xml.xmlString.contains("Četvrti"))
         XCTAssertTrue(xml.xmlString.contains("prst=\"ellipse\""))

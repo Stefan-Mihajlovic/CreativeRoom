@@ -9,6 +9,10 @@ struct SlideArtwork {
     var bounds: CGRect?
     var morphName: String?
     var native: Layer?
+    var placement: PowerPointShape.Placement?
+    var layerName: String?
+    var crop: String = ""
+    var imageAlpha: String = ""
 }
 struct ExportedSlide {
     let size: CGSize
@@ -26,16 +30,19 @@ struct ExportedSlide {
         let scale = min(2, 2560 / max(art.width, art.height))
         let animated = Set(cues.map(\.layer))
         let scene = art.scene
-        // Ancestor compositing and masks must keep their backdrop when rasterized.
-        let separable = editable && !scene.ordered.contains { item in
-            let layer = item.layer
-            return layer.maskMode != nil || layer.booleanOperation != nil ||
-                (scene.children[item.id]?.isEmpty == false && (layer.opacity < 1 || layer.effects?.isEmpty == false)) ||
-                layer.effects?.contains { $0.kind.usesBackdrop } == true ||
-                layer.fillStack.contains { $0.blend ?? .normal != .normal }
+        // Composite only the affected branch. A backdrop effect additionally needs the
+        // already-painted prefix of the slide. Subsequent siblings remain editable.
+        let visible = scene.ordered.filter(\.visible)
+        let composites = Set(visible.filter { item in
+            let l = item.layer
+            return l.maskMode != nil || l.booleanOperation != nil ||
+                (scene.children[item.id]?.isEmpty == false && (l.opacity < 1 || l.effects?.contains(where: \.enabled) == true))
+        }.map(\.id))
+        let backdropEnd = visible.lastIndex { item in
+            item.layer.effects?.contains { $0.enabled && $0.kind.usesBackdrop } == true ||
+                item.layer.fillStack.contains { $0.hidden != true && $0.blend ?? .normal != .normal }
         }
-        let native = separable ? Set(scene.ordered.filter { PowerPointShape.supports($0) }.map(\.id)) : []
-        if animated.isEmpty && !morphObjects && native.isEmpty {
+        if animated.isEmpty && !morphObjects && !editable {
             let file = "slide\(number).png"
             try BoardRenderer.png(art, scale: scale).write(to: images.appendingPathComponent(file))
             pictures = [SlideArtwork(file: file, owners: [])]
@@ -53,15 +60,43 @@ struct ExportedSlide {
                 names[item.id] = "!!" + digest.prefix(16).map { String(format: "%02x", $0) }.joined()
             }
         }
-        var runs: [(owners: [UUID], layers: Set<UUID>)] = []
-        for item in scene.ordered where item.visible {
-            let owners = ([item.id] + scene.ancestors(of: item.id)).filter(animated.contains)
-            if !morphObjects, !native.contains(item.id), let previous = runs.last, previous.layers.isDisjoint(with: native), previous.owners == owners { runs[runs.count-1].layers.insert(item.id) }
-            else { runs.append((owners, [item.id])) }
+        var runs: [(owners: [UUID], layers: Set<UUID>, composite: UUID?)] = []
+        let backdropGroup = UUID()
+        for (index, item) in visible.enumerated() {
+            let branch = [item.id] + scene.ancestors(of: item.id)
+            let owners = branch.filter(animated.contains)
+            let composite = index <= (backdropEnd ?? -1) ? backdropGroup : branch.last(where: composites.contains)
+            if let previous = runs.last, previous.owners == owners,
+               (!editable && !morphObjects || (editable && composite != nil && previous.composite == composite)) {
+                runs[runs.count-1].layers.insert(item.id)
+            } else { runs.append((owners, [item.id], composite)) }
         }
         pictures = try runs.enumerated().compactMap { index, run in
-            if run.layers.count == 1, let id = run.layers.first, native.contains(id), let item = scene.byID[id] {
-                return SlideArtwork(file: "", owners: run.owners, bounds: item.visualRect, morphName: names[id], native: item.layer)
+            let single = run.layers.count == 1 ? run.layers.first.flatMap { scene.byID[$0] } : nil
+            let file = "slide\(number)-\(index+1).png"
+            if editable, let item = single, run.composite == nil {
+                let layer = item.layer
+                if layer.kind == .frame && layer.frameFill == false && !layer.strokeStack.contains(where: \.visible) && layer.effects?.contains(where: \.enabled) != true { return nil }
+                if let placement = PowerPointShape.placement(item, slide: art.rect) {
+                    if let paint = PowerPointShape.imagePaint(layer) {
+                        if !layer.strokeStack.contains(where: \.visible), let image = paint.renderedImage {
+                            let source = paint.imageRect(in: layer.rect, imageSize: image.size)
+                            if source.insetBy(dx: -0.001, dy: -0.001).contains(layer.rect),
+                               let bitmap = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                               let data = NSBitmapImageRep(cgImage: bitmap).representation(using: .png, properties: [:]) {
+                                try data.write(to: images.appendingPathComponent(file))
+                                func percent(_ d: CGFloat, _ extent: CGFloat) -> Int { max(0, Int((100000*d/extent).rounded())) }
+                                let box = layer.rect
+                                let crop = #"<a:srcRect l="\#(percent(box.minX-source.minX,source.width))" t="\#(percent(box.minY-source.minY,source.height))" r="\#(percent(source.maxX-box.maxX,source.width))" b="\#(percent(source.maxY-box.maxY,source.height))"/>"#
+                                let alpha = Int((layer.opacity*(paint.opacity ?? 1)*100000).rounded())
+                                return SlideArtwork(file: file, owners: run.owners, bounds: item.rect, morphName: names[item.id], placement: placement,
+                                                    layerName: layer.name, crop: crop, imageAlpha: alpha == 100000 ? "" : #"<a:alphaModFix amt="\#(alpha)"/>"#)
+                            }
+                        }
+                    } else {
+                        return SlideArtwork(file: "", owners: run.owners, bounds: item.rect, morphName: names[item.id], native: layer, placement: placement)
+                    }
+                }
             }
             var part = art
             let ancestors = Set(run.layers.flatMap(scene.ancestors))
@@ -73,18 +108,17 @@ struct ExportedSlide {
                 container.frameFill = false; container.strokes = nil; container.strokeWidth = 0; container.effects = nil
                 return container
             }
-            let file = "slide\(number)-\(index+1).png"
             var bounds = art.rect
-            var name: String?
-            if morphObjects, let id = run.layers.first, let item = scene.byID[id] {
-                let local = EffectRenderer.visualBounds(item.layer, children: [:], exact: true)
-                bounds = local.applying(item.parentToPage)
-                    .integral.intersection(item.clip).intersection(art.rect)
-                guard !bounds.isEmpty else { return nil }
-                name = names[id]
+            if editable || morphObjects {
+                bounds = run.layers.reduce(CGRect.null) { area, id in
+                    guard let item = scene.byID[id] else { return area }
+                    let local = EffectRenderer.visualBounds(item.layer, children: [:], exact: true)
+                    return area.union(local.applying(item.parentToPage).intersection(item.clip))
+                }.integral.intersection(art.rect)
+                guard !bounds.isNull, !bounds.isEmpty else { return nil }
             }
             try BoardRenderer.png(part, scale: scale, bounds: bounds).write(to: images.appendingPathComponent(file))
-            return SlideArtwork(file: file, owners: run.owners, bounds: bounds, morphName: name)
+            return SlideArtwork(file: file, owners: run.owners, bounds: bounds, morphName: single.flatMap { names[$0.id] }, layerName: single?.layer.name)
         }
     }
     var pptTransition: String {
