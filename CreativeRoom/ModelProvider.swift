@@ -79,11 +79,11 @@ enum ModelProvider: String, CaseIterable, Identifiable {
         return models
     }
     func generate(model: String, context: String, history: [[String: String]], prompt: String,
-                  references: [DesignChatAttachment.Part], images: Bool, session: URLSession = .shared) async throws -> AssistantEdits {
+                  references: [DesignChatAttachment.Part], images: Bool, instructions: String = AssistantEdits.instructions, session: URLSession = .shared) async throws -> AssistantEdits {
         var request = try request("chat/completions")
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        var messages: [[String: Any]] = [["role": "system", "content": AssistantEdits.instructions]]
+        var messages: [[String: Any]] = [["role": "system", "content": instructions]]
         messages.append(contentsOf: history)
         var content: [[String: Any]] = [["type": "text", "text": context + "\n\nRequest: " + prompt]]
         if images {

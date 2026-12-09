@@ -165,8 +165,14 @@ struct Editor: View {
                     throw AssistantError("Return to the editable presentation to write notes.")
                 }
                 let next = try request.applying(drafts, targets: targets, to: tab.document.design)
-                if next != tab.document.design, !tab.document.applyAssistantChange(next, reply: UUID()) {
+                guard next != tab.document.design else { return }
+                let reply = UUID()
+                if !tab.document.applyAssistantChange(next, reply: reply) {
                     throw AssistantError("The presentation could not save the notes.")
+                }
+                if let thread = request.chatThread {
+                    let message = drafts.count == 1 ? "Updated speaker notes for this slide." : "Updated speaker notes for \(drafts.count) slides."
+                    designChat.append(.assistant, message, in: thread, id: reply)
                 }
             }
         }
@@ -425,7 +431,9 @@ struct Editor: View {
             if updated != page, !commitBoard(updated, assistantReply: reply) {
                 throw AssistantError(errorMessage ?? "This document could not accept the edit.")
             }
-        }, close: {
+        }, openNotesWriter: document.workspace == .slides && !commentOnly && !devMode ? { request in
+            notesWriter = request
+        } : nil, close: {
             if let pendingPrompt { headerPrompt = pendingPrompt.text; self.pendingPrompt = nil }
             designAssistantOpen = false
             historyProvider = nil

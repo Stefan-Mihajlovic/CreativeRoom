@@ -4,9 +4,22 @@ import ImageIO
 /// Decoded image levels sized for the destination's actual device pixels. Encoded
 /// document data stays untouched; exports and close zooms request the original level.
 enum ImageRasterCache {
+    // Only the interactive canvas may temporarily use a smaller decoded level.
+    // Exports and image adjustments always request their exact resolution.
+    @TaskLocal static var interactiveRedraw: (() -> Void)?
+    private static let decoding: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "studio.creativeroom.shared-image-decode"
+        queue.maxConcurrentOperationCount = 2
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
+
     private final class Source: NSObject {
         let source: CGImageSource
         let decodeLock = NSLock()
+        let workLock = NSLock()
+        var scheduled = Set<Int>()
         let size: CGSize
         init?(_ data: Data) {
             guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
@@ -36,6 +49,11 @@ enum ImageRasterCache {
     }
     static func size(_ data: Data) -> CGSize? { source(data)?.size }
 
+    static func prepareReceived(_ data: Data) {
+        guard data.count >= 256 * 1024, size(data) != nil else { return }
+        _ = image(data, pixels: 1024)
+    }
+
     static func image(_ data: Data, pixels: CGFloat? = nil) -> NSImage? {
         guard let source = source(data) else { return NSImage(data: data) }
         let original = max(source.size.width, source.size.height)
@@ -45,6 +63,23 @@ enum ImageRasterCache {
         let level = min(original, max(256, pow(2, ceil(log2(requested)))))
         let key = [data as NSData, NSNumber(value: Double(level))] as NSArray
         if let cached = images.object(forKey: key) { return cached }
+        let smallKey = [data as NSData, NSNumber(value: Double(min(1024, original)))] as NSArray
+        if let redraw = interactiveRedraw, let small = images.object(forKey: smallKey) {
+            let target = Int(ceil(level))
+            source.workLock.lock()
+            let first = source.scheduled.insert(target).inserted
+            source.workLock.unlock()
+            if first {
+                decoding.addOperation {
+                    _ = image(data, pixels: level)
+                    source.workLock.lock()
+                    source.scheduled.remove(target)
+                    source.workLock.unlock()
+                    DispatchQueue.main.async { redraw() }
+                }
+            }
+            return small
+        }
         source.decodeLock.lock(); defer { source.decodeLock.unlock() }
         if let cached = images.object(forKey: key) { return cached }
         let options: [CFString: Any] = [

@@ -35,7 +35,7 @@ struct ChatGPTDesignClient {
         return list
     }
 
-    func generate(token: String, model: String, context: String, history: [[String: String]], prompt: String, references: [DesignChatAttachment.Part] = [], onProgress: @escaping DesignWorkHandler = { _ in }) async throws -> AssistantEdits {
+    func generate(token: String, model: String, context: String, history: [[String: String]], prompt: String, references: [DesignChatAttachment.Part] = [], instructions: String = AssistantEdits.instructions, onProgress: @escaping DesignWorkHandler = { _ in }) async throws -> AssistantEdits {
         var req = request("responses", token: token)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -55,7 +55,7 @@ struct ChatGPTDesignClient {
             }
             input.append(["role": "user", "content": content])
         }
-        var body: [String: Any] = ["model": model, "instructions": AssistantEdits.instructions,
+        var body: [String: Any] = ["model": model, "instructions": instructions,
                                    "input": input, "stream": true, "store": false, "reasoning": ["summary": "auto"]]
         while true {
             req.httpBody = try JSONSerialization.data(withJSONObject: body)

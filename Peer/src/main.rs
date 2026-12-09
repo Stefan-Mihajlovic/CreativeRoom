@@ -1,6 +1,7 @@
 //! Encrypted ordered transport only. The editor owns invitations, document state and UI.
 //! stdin/stdout are private pipes; neither invites nor document payloads are logged.
 use anyhow::{anyhow, ensure, Context, Result};
+use base64::{engine::general_purpose::STANDARD, Engine};
 use iroh::{endpoint::{presets, Connection}, Endpoint, EndpointAddr, SecretKey, TransportAddr};
 use serde_json::{json, Value};
 use std::{collections::HashMap, sync::{Arc, Mutex}, time::Duration};
@@ -11,6 +12,36 @@ const STATUS_ALPN: &[u8] = b"studio.creativeroom/status/1";
 const LIMIT: usize = 64 << 20;
 type Peers = Arc<Mutex<HashMap<String, mpsc::Sender<Vec<u8>>>>>;
 type Output = mpsc::Sender<Value>;
+
+// Negotiated with the editor. JSON stays on the private process pipe while
+// large media crosses the network as raw bytes. Old peers keep their JSON frames.
+fn wire_packet(cmd: &Value) -> Result<Vec<u8>> {
+    let packet = &cmd["packet"];
+    if cmd["binaryMedia"] != true || packet["mediaBlock"].is_null() {
+        return Ok(serde_json::to_vec(packet)?);
+    }
+    let block = &packet["mediaBlock"]["_0"];
+    let mut bytes = vec![0];
+    for key in ["index", "offset", "total"] {
+        let n = u32::try_from(block[key].as_u64().context("Missing block field")?)?;
+        bytes.extend(n.to_be_bytes());
+    }
+    let expanded = u32::try_from(block["expandedSize"].as_u64().unwrap_or(0))?;
+    bytes.extend(expanded.to_be_bytes());
+    STANDARD.decode_vec(block["data"].as_str().context("Missing block data")?, &mut bytes)?;
+    ensure!(bytes.len() <= 17 + (256 << 10), "Oversized block");
+    Ok(bytes)
+}
+
+fn read_packet(bytes: &[u8]) -> Result<Value> {
+    if bytes.first() != Some(&0) { return Ok(serde_json::from_slice(bytes)?); }
+    ensure!((17..=17 + (256 << 10)).contains(&bytes.len()), "Invalid media block");
+    let field = |offset| u32::from_be_bytes(bytes[offset..offset + 4].try_into().unwrap());
+    let mut block = json!({"index":field(1), "offset":field(5), "total":field(9),
+                           "data":STANDARD.encode(&bytes[17..])});
+    if field(13) > 0 { block["expandedSize"] = json!(field(13)); }
+    Ok(json!({"mediaBlock":{"_0":block}}))
+}
 
 async fn pipe(conn: Connection, host: bool, secret: Arc<String>, comment_secret: Option<Arc<String>>, peers: Peers, out: Output) -> Result<()> {
     let (mut send, mut recv) = timeout(Duration::from_secs(12), async {
@@ -44,7 +75,7 @@ async fn pipe(conn: Connection, host: bool, secret: Arc<String>, comment_secret:
             let n = u32::from_be_bytes(len) as usize;
             ensure!(n > 0 && n <= LIMIT, "Invalid packet size");
             let mut data = vec![0; n]; recv.read_exact(&mut data).await?;
-            out.send(json!({"kind":"message","id":id,"packet":serde_json::from_slice::<Value>(&data)?})).await?;
+            out.send(json!({"kind":"message","id":id,"packet":read_packet(&data)?})).await?;
         }
         #[allow(unreachable_code)] Ok::<(),anyhow::Error>(())
     };
@@ -170,7 +201,7 @@ async fn run() -> Result<()> {
         let cmd: Value = serde_json::from_str(&line)?;
         let id = cmd["id"].as_str().ok_or_else(|| anyhow!("Missing recipient"))?;
         if cmd["kind"] == "drop" { peers.lock().unwrap().remove(id); continue; }
-        let data = serde_json::to_vec(&cmd["packet"])?;
+        let data = wire_packet(&cmd)?;
         ensure!(data.len() <= LIMIT, "Message exceeds the 64 MiB transport limit");
         let recipient = peers.lock().unwrap().get(id).cloned();
         if let Some(tx) = recipient {

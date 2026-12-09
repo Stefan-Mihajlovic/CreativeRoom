@@ -254,18 +254,21 @@ private struct RoomEditor: View {
     @ObservedObject private var room: LiveRoom
     init(document: RoomDocument) { self.document = document; self.room = document.room }
     var body:some View {
-        Editor(document:Binding(get:{document.design},set:{document.replace(with:$0)}),
+        Editor(document:Binding(get:{room.joiningPreview ?? document.design},set:{document.replace(with:$0)}),
                title:document.displayName,documentSession:document.session, chatDocumentID: document.chatIdentity.id, viewport:document.viewport, room:document.room, commentOnly:room.commentOnly)
             .environment(\.roomUndo,document.undoManager)
+            .disabled(room.phase == .joining)
             .overlay {
                 if room.phase == .joining {
-                    ZStack {
-                        Color(nsColor:.windowBackgroundColor)
-                        VStack(spacing:12) {
-                            ProgressView()
-                            Text("Joining shared document…").font(.headline)
+                    ZStack(alignment: room.joiningPreview == nil ? .center : .bottom) {
+                        if room.joiningPreview == nil { Color(nsColor: .windowBackgroundColor) }
+                        HStack(spacing: 12) {
+                            ProgressView().controlSize(.small)
+                            Text(room.joiningPreview == nil ? "Joining shared document…" : "Loading original media…")
                             Button("Cancel") { room.stop(); DocumentTabs.shared.close(document.session) }
                         }
+                        .padding(12).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                        .padding()
                     }
                 }
             }

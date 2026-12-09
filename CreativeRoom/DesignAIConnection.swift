@@ -42,25 +42,25 @@ struct DesignAIConnection {
     }
 
     func generate(model: String, context: String, history: [[String: String]], prompt: String,
-                  references: [DesignChatAttachment.Part], images: Bool, onProgress: @escaping DesignWorkHandler = { _ in }) async throws -> AssistantEdits {
+                  references: [DesignChatAttachment.Part], images: Bool, instructions: String = AssistantEdits.instructions, onProgress: @escaping DesignWorkHandler = { _ in }) async throws -> AssistantEdits {
         if let external = ModelProvider(rawValue: provider) {
-            return try await external.generate(model: model, context: context, history: history, prompt: prompt, references: references, images: images)
+            return try await external.generate(model: model, context: context, history: history, prompt: prompt, references: references, images: images, instructions: instructions)
         }
         switch provider {
         case "antigravity":
-            let (edits, tokens) = try await AntigravityDesignClient().generate(model: model, context: context, history: history, prompt: prompt, references: references)
+            let (edits, tokens) = try await AntigravityDesignClient().generate(model: model, context: context, history: history, prompt: prompt, references: references, instructions: instructions)
             UserDefaults.standard.set(tokens ?? -1, forKey: "creativeRoomLastGoogleTokens")
             return edits
         case "claude":
-            return try await ClaudeDesignClient().generate(model: model, context: context, history: history, prompt: prompt, references: references)
+            return try await ClaudeDesignClient().generate(model: model, context: context, history: history, prompt: prompt, references: references, instructions: instructions)
         case "direct":
-            return try await ChatGPTDesignClient().generate(token: ChatGPTAccount.shared.accessToken(), model: model, context: context, history: history, prompt: prompt, references: references, onProgress: onProgress)
+            return try await ChatGPTDesignClient().generate(token: ChatGPTAccount.shared.accessToken(), model: model, context: context, history: history, prompt: prompt, references: references, instructions: instructions, onProgress: onProgress)
         default:
             guard let identity else { throw AssistantError("Reconnect your Codex account.") }
             let options = models.first { $0.slug == model }?.codexOptions
             let effort = options?.effort(UserDefaults.standard.string(forKey: CodexModelOptions.effortKey(model)))
             let tier = options?.tier(UserDefaults.standard.string(forKey: CodexModelOptions.tierKey(model)))
-            return try await CodexDesignClient(privateAccount: privateCodex).generate(identity: identity, model: model, effort: effort, serviceTier: tier?.id, context: context, history: history, prompt: prompt, references: references, onProgress: onProgress)
+            return try await CodexDesignClient(privateAccount: privateCodex).generate(identity: identity, model: model, effort: effort, serviceTier: tier?.id, context: context, history: history, prompt: prompt, references: references, instructions: instructions, onProgress: onProgress)
         }
     }
 }

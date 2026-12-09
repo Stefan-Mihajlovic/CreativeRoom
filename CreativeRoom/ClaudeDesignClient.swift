@@ -74,12 +74,12 @@ struct ClaudeDesignClient {
         else { try fm.moveItem(at: staging, to: helper) }
     }
 
-    func generate(model: String, context: String, history: [[String: String]], prompt: String, references: [DesignChatAttachment.Part] = []) async throws -> AssistantEdits {
+    func generate(model: String, context: String, history: [[String: String]], prompt: String, references: [DesignChatAttachment.Part] = [], instructions: String = AssistantEdits.instructions) async throws -> AssistantEdits {
         guard let executable, let key = key() else { throw AssistantError("Connect Claude Code first.") }
-        return try await run(executable: executable, key: key, model: model, context: context, history: history, prompt: prompt, references: references)
+        return try await run(executable: executable, key: key, model: model, context: context, history: history, prompt: prompt, references: references, instructions: instructions)
     }
 
-    func run(executable: URL, key: String, model: String, context: String, history: [[String: String]], prompt: String, references: [DesignChatAttachment.Part] = []) async throws -> AssistantEdits {
+    func run(executable: URL, key: String, model: String, context: String, history: [[String: String]], prompt: String, references: [DesignChatAttachment.Part] = [], instructions: String = AssistantEdits.instructions) async throws -> AssistantEdits {
         let input = try JSONSerialization.data(withJSONObject: ["selection":context, "conversation":history, "request":prompt])
         let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -107,7 +107,7 @@ struct ClaudeDesignClient {
         let process = Process()
         process.currentDirectoryURL = folder; process.executableURL = executable
         process.environment = ["HOME":fm.homeDirectoryForCurrentUser.path,"PATH":"/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin","ANTHROPIC_API_KEY":key]
-        process.arguments = ["--bare","-p","--no-session-persistence","--tools","","--strict-mcp-config","--model",model,"--system-prompt",AssistantEdits.instructions]
+        process.arguments = ["--bare","-p","--no-session-persistence","--tools","","--strict-mcp-config","--model",model,"--system-prompt",instructions]
         process.arguments! += references.isEmpty ? ["--output-format", "json"] :
             ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
         process.standardInput = stdin; process.standardOutput = stdout; process.standardError = FileHandle.nullDevice

@@ -614,9 +614,9 @@ extension ChatGPTDesignTests {
         let request = NotesWriterRequest()
         let targets = try request.targets(in: doc)
         XCTAssertEqual(targets.map(\.root), [first.id, hidden.id, second.id])
-        XCTAssertEqual(try NotesWriterRequest.wordLimits(minutes: 1, slides: 7).reduce(0, +), 120)
+        XCTAssertEqual(try NotesWriterRequest.wordLimits(seconds: 60, pace: 120, weights: Array(repeating: 1, count: 7)).reduce(0, +), 120)
         var calls = 0, progress: [Int] = []
-        let scripts = try await NotesWriterRequest.drafts(for: targets, minutes: 1, progress: { progress.append($0) }) { context, prompt, parts in
+        let scripts = try await NotesWriterRequest.drafts(for: targets, seconds: 60, pace: 120, style: .script, brief: "", includeImages: true, references: [], progress: { progress.append($0) }) { context, prompt, parts in
             XCTAssertTrue(context.contains("Selection scope"))
             XCTAssertTrue(prompt.contains("40 words"))
             guard case let .picture(data, mime)? = parts.first else { throw AssistantError("Missing slide image") }
@@ -672,5 +672,47 @@ extension ChatGPTDesignTests {
         XCTAssertEqual(field.string, "•\tHello\n•\t")
         field.insertNewline(nil)
         XCTAssertEqual(field.string, "•\tHello\n")
+    }
+}
+
+extension ChatGPTDesignTests {
+    @MainActor func testNotesTimingBriefAndSourceMaterial() async throws {
+        let limits = try NotesWriterRequest.wordLimits(seconds: 45, pace: 140, weights: [8, 20, 8])
+        XCTAssertEqual(limits.reduce(0, +), 105)
+        XCTAssertGreaterThan(limits[1], limits[0])
+        XCTAssertEqual(try NotesWriterRequest.wordLimits(seconds: 1, pace: 60, weights: [1]), [1])
+        XCTAssertThrowsError(try NotesWriterRequest.wordLimits(seconds: 1, pace: 60, weights: [1, 1]))
+        XCTAssertThrowsError(try NotesWriterRequest.wordLimits(seconds: 0, pace: 120, weights: [1]))
+        XCTAssertThrowsError(try NotesWriterRequest.wordLimits(seconds: 60, pace: 0, weights: [1]))
+        XCTAssertEqual(NotesWriterRequest.wordCount("• Četiri reči\n• za kraj."), 4)
+        var slide = frame
+        slide.speakerNotes = "Original presenter note"
+        let target = try AssistantTarget(board: Artboard(layers: [slide]), root: slide.id, workspace: .slides)
+        let result = try await NotesWriterRequest.drafts(for: [target], seconds: 45, pace: 140, style: .cues,
+            brief: "Obrati se studentima.", includeImages: false, references: [.text("Project brief")], progress: { _ in }) { context, prompt, parts in
+            XCTAssertTrue(context.contains("Original presenter note"))
+            for expected in ["45 seconds", "140 words per minute", "105 words", "bullet cues", "Obrati se studentima."] {
+                XCTAssertTrue(prompt.contains(expected), expected)
+            }
+            guard parts.count == 1, case .text("Project brief") = parts[0] else { throw AssistantError("Missing reference") }
+            return AssistantEdits(summary: "• Kratka napomena.", operations: [])
+        }
+        XCTAssertEqual(result, ["• Kratka napomena."])
+    }
+
+    func testChatCanReviseAndClearNotesOnlyOnSlidesInScope() throws {
+        var slide = frame
+        slide.speakerNotes = "Original."
+        let nested = Layer(kind: .frame, name: "Column", x: 10, y: 10, width: 200, height: 20, parentID: slide.id)
+        let page = Artboard(layers: [slide, nested])
+        let target = try AssistantTarget(board: page, root: slide.id, workspace: .slides)
+        let change = try edits(#"{"action":"update","id":"root","speakerNotes":"New script."}"#)
+        var expected = page
+        expected.layers[0].speakerNotes = "New script."
+        XCTAssertEqual(try change.applied(to: page, target: target), expected)
+        XCTAssertThrowsError(try change.applied(to: page, target: AssistantTarget(board: page, root: nested.id, workspace: .slides)))
+        XCTAssertThrowsError(try change.applied(to: page, target: AssistantTarget(board: page, root: slide.id, workspace: .design)))
+        let clear = try edits(#"{"action":"update","id":"root","speakerNotes":""}"#)
+        XCTAssertNil(try clear.applied(to: page, target: target).layers[0].speakerNotes)
     }
 }

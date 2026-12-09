@@ -47,10 +47,12 @@ struct RoomMember: Codable, Equatable, Identifiable {
 }
 struct RoomPointer: Codable { var page: UUID; var point: CGPoint?; var camera: RoomCamera?; var selection: Set<UUID>?; var draft: RoomDraft? }
 enum RoomPacket: Codable {
-    case hello(StudioIdentity, streamsMedia: Bool? = nil), profile(StudioIdentity), roster([RoomMember])
-    case welcome(String, String, LiveValue, [RoomMember], streamsMedia: Bool? = nil) // guest ID, document title, snapshot, roster
+    case hello(StudioIdentity, streamsMedia: Bool? = nil, fastMedia: Bool? = nil), profile(StudioIdentity), roster([RoomMember])
+    case welcome(String, String, LiveValue, [RoomMember], streamsMedia: Bool? = nil, fastMedia: Bool? = nil) // guest ID, document title, snapshot, roster
     case edit(UUID, LiveEdits), commit(String, UUID, LiveEdits), rejected(UUID)
     case mediaBlock(RoomMediaBlock)
+    indirect case mediaPreview(RoomPacket)
+    case previewDone(String, UUID), accepted(UUID)
     case cursor(String, RoomPointer)
 }
 
@@ -66,11 +68,15 @@ struct PeerIO: Codable {
     var packet: RoomPacket?
     var detail: String?
     var relay: Bool?
+    var binaryMedia: Bool?
 }
 
 final class PeerProcess {
     private let process = Process(), input = Pipe(), output = Pipe()
     private let writer = DispatchQueue(label:"studio.creativeroom.peer.writer")
+    private var recipients: [String: DispatchQueue] = [:]
+    func disconnected(_ id: String) { recipients[id] = nil }
+    private let pipeLock = NSLock()
     private let reader = DispatchQueue(label:"studio.creativeroom.peer.reader")
     private var event: (PeerIO) -> Void
     init(event: @escaping (PeerIO) -> Void) { self.event = event }
@@ -112,13 +118,22 @@ final class PeerProcess {
         }
         send(setup)
     }
-    func send(_ cmd: PeerIO, streamMedia: Bool = false) {
+    func send(_ cmd: PeerIO, streamMedia: Bool = false, fastMedia: Bool = false) {
         let handle = input.fileHandleForWriting, deliver = event
-        writer.async {
+        // Each peer has independent ordered media batches. A slow encoder for one
+        // guest must not postpone sending previews to everyone else.
+        let queue: DispatchQueue
+        if let peer = cmd.id, cmd.kind == "send" {
+            queue = recipients[peer] ?? DispatchQueue(label: "studio.creativeroom.peer.recipient")
+            recipients[peer] = queue
+        } else { queue = writer }
+        queue.async { [pipeLock] in
             do {
-                try RoomMessageWriter.write(cmd, streamMedia: streamMedia) { data in
+                try RoomMessageWriter.write(cmd, streamMedia: streamMedia, fastMedia: fastMedia) { data in
                     var bytes = data
                     bytes.append(10)
+                    pipeLock.lock()
+                    defer { pipeLock.unlock() }
                     try handle.write(contentsOf: bytes)
                 }
             } catch let error as CocoaError where error.code == .fileReadTooLarge && cmd.id != nil {
@@ -146,6 +161,14 @@ final class PeerProcess {
     @Published private(set) var following: String?
     let followUpdates = PassthroughSubject<RoomCamera,Never>()
     var commentOnly: Bool { phase == .joined && members.first { $0.id == myID }?.access == .comment }
+    @Published private(set) var joiningPreview: Design?
+    private var fastPeers = Set<String>()
+    private struct MediaPreview {
+        var author: String
+        var tag: UUID
+        var boards: [UUID: RoomDraft]
+    }
+    private var mediaPreviews: [MediaPreview] = []
     private var streamingPeers = Set<String>()
     private var peerAccess: [String:RoomAccess] = [:]
     private var commentSecret = ""
@@ -228,7 +251,7 @@ final class PeerProcess {
         }
         generation = UUID(); setupTimeout?.cancel(); setupTimeout = nil; bridge?.stop(); bridge = nil
         drafts.removeAll(); draftChanges.send(); profileChanges = nil; phase = .offline; members = []; invite = nil; pointers = [:]; pending = []
-        pendingCamera?.cancel(); pendingCamera = nil; following = nil; peerAccess = [:]; streamingPeers.removeAll()
+        pendingCamera?.cancel(); pendingCamera = nil; following = nil; peerAccess = [:]; streamingPeers.removeAll(); fastPeers.removeAll(); mediaPreviews.removeAll(); joiningPreview = nil
         commentInvite = nil; commentSecret = ""; joinedDesign = nil; sizeEstimate = 0; canonical = nil; secret = ""; myID = ""; hostID = ""; nextColor = 1; notice = reason; redraw.send()
     }
     func leaveSession() {
@@ -253,7 +276,7 @@ final class PeerProcess {
             } else { DocumentTabs.shared.close(document.session) }
         }
     }
-    private func send(_ p: RoomPacket, _ recipient: String) { bridge?.send(PeerIO(kind:"send",id:recipient,packet:p), streamMedia: streamingPeers.contains(recipient)) }
+    private func send(_ p: RoomPacket, _ recipient: String) { bridge?.send(PeerIO(kind:"send",id:recipient,packet:p), streamMedia: streamingPeers.contains(recipient), fastMedia: fastPeers.contains(recipient)) }
     private func broadcast(_ p: RoomPacket, except: String? = nil) {
         for member in members where member.id != myID && member.id != except { send(p,member.id) }
     }
@@ -267,7 +290,7 @@ final class PeerProcess {
             if msg.relay == false { notice = "Internet relay unavailable. This invite may work only on reachable networks." }
         case "up":
             if hosting, let id = msg.id, let commenter = msg.commenter { peerAccess[id] = commenter ? .comment : .edit }
-            if phase == .joining, let id = msg.id { hostID = id; lastSetupActivity = Date(); send(.hello(self.profile.identity, streamsMedia: true),id) }
+            if phase == .joining, let id = msg.id { hostID = id; lastSetupActivity = Date(); send(.hello(self.profile.identity, streamsMedia: true, fastMedia: true),id) }
         case "progress":
             if phase == .joining, msg.id == hostID { lastSetupActivity = Date() }
         case "oversized":
@@ -276,7 +299,9 @@ final class PeerProcess {
             else { stop(reason) }
         case "down":
             guard let id = msg.id else { return }
-            streamingPeers.remove(id)
+            bridge?.disconnected(id)
+            streamingPeers.remove(id); fastPeers.remove(id)
+            mediaPreviews.removeAll { $0.author == id }
             if hosting {
                 drafts[id] = nil; draftChanges.send(); peerAccess[id] = nil; if following == id { following = nil }; members.removeAll { $0.id == id }; pointers[id] = nil; broadcast(.roster(members)); redraw.send()
             } else if id == hostID { hostDisconnected() }
@@ -297,11 +322,11 @@ final class PeerProcess {
     private func handle(_ packet: RoomPacket, from id: String) throws {
         guard let doc = document else { return }
         if hosting {
-            if case let .hello(profile, streamsMedia) = packet {
+            if case let .hello(profile, streamsMedia, fastMedia) = packet {
                 guard let access = peerAccess[id], profile.valid, !members.contains(where: { $0.id == id }), let canonical else { return }
-                if streamsMedia == true { streamingPeers.insert(id) }
+                if streamsMedia == true { streamingPeers.insert(id); if fastMedia == true { fastPeers.insert(id) } }
                 members.append(RoomMember(id:id, profile:profile, colorIndex:nextColor, access:access)); nextColor += 1
-                send(.welcome(id,doc.tabTitle,canonical,members, streamsMedia: true),id)
+                send(.welcome(id,doc.tabTitle,canonical,members, streamsMedia: true, fastMedia: true),id)
                 broadcast(.roster(members),except:id)
                 for (peer,var p) in pointers { p.draft = drafts[peer]?.1; send(.cursor(peer,p),id) }
                 return
@@ -309,14 +334,18 @@ final class PeerProcess {
             guard let idx = members.firstIndex(where:{ $0.id == id }) else { return }
             switch packet {
             case let .profile(p) where p.valid: members[idx].profile = p; broadcast(.roster(members))
+            case let .mediaPreview(.edit(tag, edits)) where fastPeers.contains(id) && members[idx].access != .comment:
+                guard try displayPreview(edits, author: id, tag: tag) else { return }
+                for peer in fastPeers where peer != id { send(.mediaPreview(.commit(id, tag, edits)), peer) }
             case let .edit(tag,edits):
+                defer { finishPreview(author: id, tag: tag) }
                 guard let base = canonical else { return }
                 guard members[idx].access != .comment || edits.onlyComments else { send(.rejected(tag),id); return }
                 do {
                     let updated = try edits.applied(to:base)
                     if let typed = edits.applyingIncremental(to:doc.design) {
                         try checkSize(updated, increment:edits)
-                        canonical = updated; doc.receiveShared(typed); broadcast(.commit(id,tag,edits))
+                        canonical = updated; doc.receiveShared(typed); commit(edits, submitted: edits, author: id, tag: tag)
                         break
                     }
                     let design = try updated.design()
@@ -324,22 +353,37 @@ final class PeerProcess {
                     // saving the host snapshot or forwarding it to newer editors.
                     let snapshot = streamingPeers.contains(id) ? updated : try LiveValue.tree(design)
                     try checkSize(snapshot)
-                    canonical = snapshot; doc.receiveShared(design); broadcast(.commit(id,tag,LiveEdits(base,snapshot)))
-                } catch { send(.rejected(tag),id) }
+                    canonical = snapshot; doc.receiveShared(design); commit(LiveEdits(base,snapshot), submitted: edits, author: id, tag: tag)
+                } catch {
+                    send(.rejected(tag),id)
+                    for peer in fastPeers where peer != id { send(.previewDone(id, tag), peer) }
+                }
             case let .cursor(_,p) where validPointer(p) && (p.draft == nil || members[idx].access != .comment):
                 receivePointer(p, from:id); broadcast(.cursor(id,p),except:id)
             default: break
             }
         } else if id == hostID {
             switch packet {
-            case let .welcome(assigned,title,tree,roster,streamsMedia) where phase == .joining:
+            case let .mediaPreview(.welcome(_, _, tree, _, _, _)) where phase == .joining:
+                lastSetupActivity = Date()
+                joiningPreview = try? tree.design()
+            case let .mediaPreview(.commit(author, tag, edits)) where phase == .joined && fastPeers.contains(id):
+                if author != myID { _ = try displayPreview(edits, author: author, tag: tag) }
+            case let .previewDone(author, tag):
+                finishPreview(author: author, tag: tag)
+            case let .accepted(tag) where phase == .joined && fastPeers.contains(id):
+                if let patch = pending.first(where: { $0.0 == tag })?.1 {
+                    try handle(.commit(myID, tag, patch), from: id)
+                }
+            case let .welcome(assigned,title,tree,roster,streamsMedia,fastMedia) where phase == .joining:
                 let design = try tree.design()
+                let libraryPreview = joiningPreview ?? design
                 guard roster.allSatisfy({ $0.profile.valid && $0.colorIndex >= 0 }), roster.contains(where: { $0.id == assigned }) else { throw CocoaError(.fileReadCorruptFile) }
-                if streamsMedia == true { streamingPeers.insert(id) }
-                canonical = tree; joinedDesign = design; myID = assigned; members = roster; doc.receiveShared(design); doc.displayName = String(title.prefix(100)) + " (shared)"; phase = .joined
+                if streamsMedia == true { streamingPeers.insert(id); if fastMedia == true { fastPeers.insert(id) } }
+                canonical = tree; joinedDesign = design; myID = assigned; members = roster; doc.receiveShared(design); doc.displayName = String(title.prefix(100)) + " (shared)"; phase = .joined; joiningPreview = nil
                 if let invitation = joinedInvitation, let host = roster.first(where: { $0.id == "host" }) {
                     connections.remember(invitation, title: title, host: host.profile, workspace: design.workspace ?? .design,
-                                         access: roster.first(where: { $0.id == assigned })?.access ?? .edit, design: design)
+                                         access: roster.first(where: { $0.id == assigned })?.access ?? .edit, design: libraryPreview)
                     if let error = connections.error { notice = error }
                 }
                 broadcastCamera()
@@ -347,9 +391,11 @@ final class PeerProcess {
             case let .roster(list) where phase == .joined:
                 guard list.allSatisfy({ $0.profile.valid && $0.colorIndex >= 0 }), Set(list.map(\.id)).count == list.count else { return }
                 if let following, !list.contains(where:{ $0.id == following }) { self.following = nil }
+                mediaPreviews.removeAll { preview in !list.contains { $0.id == preview.author } };
                 drafts = drafts.filter { key,_ in list.contains { $0.id == key } }; draftChanges.send()
                 members = list; pointers = pointers.filter { key,_ in list.contains { $0.id == key } }; redraw.send()
             case let .commit(author,tag,patch) where phase == .joined:
+                defer { finishPreview(author: author, tag: tag) }
                 guard let base = canonical else { return }
                 let tree = try patch.applied(to:base)
                 let incremental = joinedDesign.flatMap { patch.applyingIncremental(to: $0) }
@@ -370,6 +416,38 @@ final class PeerProcess {
             }
         }
     }
+    private func commit(_ edits: LiveEdits, submitted: LiveEdits, author: String, tag: UUID) {
+        if fastPeers.contains(author), edits == submitted {
+            // The sender already has every original byte in this transaction.
+            send(.accepted(tag), author)
+            broadcast(.commit(author, tag, edits), except: author)
+        } else { broadcast(.commit(author, tag, edits)) }
+    }
+
+    private func displayPreview(_ edits: LiveEdits, author: String, tag: UUID) throws -> Bool {
+        guard let canonical, let base = document?.design,
+              mediaPreviews.count < 64, !mediaPreviews.contains(where: { $0.author == author && $0.tag == tag }),
+              let next = try? edits.applied(to: canonical).design() else { return false }
+        var boards: [UUID: RoomDraft] = [:]
+        // Derive only the fields changed by the incoming transaction. Other local
+        // edits, including unacknowledged guest moves, stay visible and editable.
+        let prior = hosting ? base : try joinedDesign ?? canonical.design()
+        for board in next.boards {
+            guard let previous = prior.boards.first(where: { $0.id == board.id }), previous != board,
+                  base.boards.contains(where: { $0.id == board.id }) else { continue }
+            boards[board.id] = try RoomDraft(from: previous, to: board)
+        }
+        mediaPreviews.append(MediaPreview(author: author, tag: tag, boards: boards))
+        draftChanges.send()
+        return true
+    }
+
+    private func finishPreview(author: String, tag: UUID) {
+        guard mediaPreviews.contains(where: { $0.author == author && $0.tag == tag }) else { return }
+        mediaPreviews.removeAll { $0.author == author && $0.tag == tag }
+        draftChanges.send()
+    }
+
     private func rebase() throws {
         guard var tree = canonical else { return }
         var visible = try joinedDesign ?? tree.design()
@@ -472,6 +550,9 @@ final class PeerProcess {
     }
     func preview(on page: Artboard) -> Artboard? {
         var result: Artboard?
+        for preview in mediaPreviews {
+            if let draft = preview.boards[page.id], let next = draft.applying(to: result ?? page) { result = next }
+        }
         for member in members where member.id != myID {
             if let (id,draft) = drafts[member.id], id == page.id, let next = draft.applying(to:result ?? page) { result = next }
         }

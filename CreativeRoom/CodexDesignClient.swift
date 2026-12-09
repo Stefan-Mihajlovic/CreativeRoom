@@ -246,12 +246,12 @@ struct CodexDesignClient {
             }
         }
     }
-    func generate(identity: CodexIdentity, model: String, effort: String? = nil, serviceTier: String? = nil, context: String, history: [[String: String]], prompt: String, references: [DesignChatAttachment.Part] = [], onProgress: @escaping DesignWorkHandler = { _ in }) async throws -> AssistantEdits {
+    func generate(identity: CodexIdentity, model: String, effort: String? = nil, serviceTier: String? = nil, context: String, history: [[String: String]], prompt: String, references: [DesignChatAttachment.Part] = [], instructions: String = AssistantEdits.instructions, onProgress: @escaping DesignWorkHandler = { _ in }) async throws -> AssistantEdits {
         try await connected(seconds: 300) { rpc in
             guard try await rpc.identity() == identity else { throw AssistantError("Your Codex account changed. Reconnect before sending.") }
             let thread = try await rpc.call("thread/start", ["model": model, "ephemeral": true, "cwd": rpc.directory.path,
                 "sandbox": "read-only", "approvalPolicy": "never", "modelProvider": "openai",
-                "baseInstructions": AssistantEdits.instructions + "\nRespond directly without using any tools. For design reviews and edits, send a short commentary-phase update before drafting the result. Describe what you are checking or changing in the user's language. Give another update only when there is meaningful progress. The JSON-only format applies to the final answer."])
+                "baseInstructions": instructions + "\nRespond directly without using any tools. For design reviews and edits, send a short commentary-phase update before drafting the result. Describe what you are checking or changing in the user's language. Give another update only when there is meaningful progress. The JSON-only format applies to the final answer."])
             guard let threadID = (thread["thread"] as? [String: Any])?["id"] as? String else { throw AssistantError("Could not start a Codex thread.") }
             let historyData = try JSONSerialization.data(withJSONObject: history)
             let text = "Previous edits (JSON):\n" + String(decoding: historyData, as: UTF8.self) + "\nCurrent selection (JSON):\n" + context + "\nRequested change:\n" + prompt

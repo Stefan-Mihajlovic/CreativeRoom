@@ -182,8 +182,9 @@ struct RoomDraft: Codable {
                 result.layers[i].width = r.width; result.layers[i].height = r.height; result.layers[i].rotation = angle
             case let .fields(id, patch):
                 guard let i = indices[id] else { continue }
+                let media = RoomMedia()
                 guard let old = try? LiveValue.tree(result.layers[i]), let tree = try? patch.applied(to:old),
-                      let data = try? JSONEncoder().encode(tree), let layer = try? JSONDecoder().decode(Layer.self, from:data),
+                      let data = try? media.encoder().encode(tree), let layer = try? media.decoder().decode(Layer.self, from:data),
                       layer.id == id else { return nil }
                 result.layers[i] = layer
             }

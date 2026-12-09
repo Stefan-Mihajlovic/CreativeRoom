@@ -1,5 +1,5 @@
 """Run with a built helper path. Only synthetic data and ephemeral identities are used."""
-import argparse, json, os, queue, secrets, subprocess, threading
+import argparse, base64, json, os, queue, secrets, subprocess, threading
 
 parser = argparse.ArgumentParser()
 parser.add_argument("helper")
@@ -47,6 +47,21 @@ try:
     for g,peer in guests:
         host.send(dict(id=peer,packet=dict(document='synthetic shared canvas')))
         assert g.next('message')['packet']['document'] == 'synthetic shared canvas'
+    # Already-compressed image files can be incompressible. Check all bytes
+    # in both directions with the negotiated binary framing over a real relay.
+    image = os.urandom(2 << 20)
+    guest, peer_id = guests[0]
+    for sender, receiver, recipient in [(host, guest, peer_id), (guest, host, owner)]:
+        for offset in range(0, len(image), 256 << 10):
+            part = image[offset:offset + (256 << 10)]
+            block = dict(index=0, offset=offset, total=len(image), data=base64.b64encode(part).decode())
+            sender.send(dict(id=recipient, binaryMedia=True, packet=dict(mediaBlock={"_0": block})))
+        received = bytearray()
+        while len(received) < len(image):
+            block = receiver.next('message')['packet']['mediaBlock']['_0']
+            assert block['offset'] == len(received) and block['total'] == len(image)
+            received.extend(base64.b64decode(block['data'], validate=True))
+        assert received == image
     bad = Peer(dict(kind='join',secret=secrets.token_hex(16),route=ticket['route']))
     bad.next('error')
     assert host.events.empty()

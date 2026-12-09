@@ -116,6 +116,7 @@ struct AssistantTarget {
                     "opacity": $0.opacity ?? 1] as [String: Any] },
                 "strokes": layer.strokeStack.map { ["color": $0.paint.stops.first?.hex ?? "", "width": $0.width] as [String: Any] },
                 "effects": (layer.effects ?? []).map { $0.kind.rawValue }]
+            row["speakerNotes"] = layer.speakerNotes
             if let transition = layer.slideTransition {
                 row["slideTransition"] = ["kind": transition.kind.rawValue, "direction": transition.direction.rawValue, "duration": transition.duration] as [String: Any]
             }
@@ -172,6 +173,7 @@ struct AssistantEdits: Decodable {
             var direction: PrototypeDirection?
             var duration: Int?
         }
+        var speakerNotes: String?
         var slideTransition: TransitionEdit?
 
         func apply(to layer: inout Layer) throws {
@@ -182,6 +184,12 @@ struct AssistantEdits: Decodable {
             }
             let previousStyle = layer
             let bad = AssistantError("The assistant returned an invalid value for “\(layer.name)”. Try rephrasing the request.")
+            if let speakerNotes {
+                guard layer.kind == .frame, layer.parentID == nil, layer.isGroup != true, layer.isSection != true else {
+                    throw AssistantError("Speaker notes belong on a slide frame.")
+                }
+                layer.speakerNotes = speakerNotes.isEmpty ? nil : speakerNotes
+            }
             if let edit = slideTransition {
                 guard layer.kind == .frame, layer.parentID == nil, layer.isGroup != true, layer.isSection != true else {
                     throw AssistantError("A slide transition belongs on the destination slide frame.")
@@ -310,7 +318,7 @@ struct AssistantEdits: Decodable {
         }
         var changed = Set<UUID>()
         for op in operations {
-            if op.slideTransition != nil && (target.workspace != .slides || op.action == .delete) { throw invalid }
+            if (op.slideTransition != nil || op.speakerNotes != nil) && (target.workspace != .slides || op.action == .delete) { throw invalid }
             switch op.action {
             case .create:
                 guard let kind = op.kind, [.rectangle,.frame,.text,.ellipse,.star,.polygon,.line,.arrow].contains(kind),
@@ -363,6 +371,7 @@ struct AssistantEdits: Decodable {
         guard Artboard.validLayers(page.layers) else { throw AssistantError("The proposed changes would produce invalid layer data.") }
         let layoutChanged = page.layers.count != board.layers.count || zip(page.layers, board.layers).contains { edited, original in
             var comparable = edited
+            comparable.speakerNotes = original.speakerNotes
             comparable.slideTransition = original.slideTransition
             return comparable != original
         }
@@ -385,6 +394,7 @@ struct AssistantEdits: Decodable {
     Property keys: name, x, y (parent-local), width, height, fill (six-digit hex or "none"), gradientEnd (hex,
     together with fill), stroke (hex), strokeWidth, rotation (degrees counterclockwise), corner, opacity (0..1), visible, clipsContent, text,
     fontSize, fontName, bold, alignment (left/center/right/justified), textVerticalAlignment (top/center/bottom), widthMode/heightMode (fixed/hug/fill).
+    For speaker notes in Slides, use an update operation with speakerNotes on each requested top-level slide frame. Read its existing notes and visible content. Write words the presenter can actually say, matching the requested language, pace and time. Put the script in speakerNotes and a brief confirmation in summary. Preserve the slide artwork. An empty speakerNotes string clears the notes.
     In the Slides workspace set slideTransition on the destination top-level slide frame. Example:
     {"action":"update","id":"<slide UUID>","slideTransition":{"kind":"Smart animate","duration":600}}.
     Valid kinds: None, Fade, Smart animate, Push, Cover. Duration is 1–10000 ms. Optional direction for Push

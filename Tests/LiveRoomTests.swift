@@ -269,6 +269,11 @@ extension LiveRoomTests {
                 throw CocoaError(.coderInvalidValue)
             }
         }
+        var initial = host.design
+        var other = Artboard(name: "Other work", background: "FFFFFF")
+        other.layers = [Layer(kind: .rectangle, name: "Card", x: 0, y: 0, width: 100, height: 60)]
+        initial.boards.append(other)
+        host.loadTemplate(initial)
         host.room.start()
         try await waitFor("Host invitation") { host.room.invite != nil }
         let invitation = try XCTUnwrap(host.room.invite.flatMap(RoomInvitation.init))
@@ -287,8 +292,25 @@ extension LiveRoomTests {
         var design = host.design
         let artwork = try MediaImport.imageLayer(file)
         design.boards[0].layers.append(artwork)
+        let started = Date()
+        var firstPreview: TimeInterval?
+        let observe = editor.room.draftChanges.sink {
+            guard firstPreview == nil, editor.design.boards[0].layers.isEmpty,
+                  let preview = editor.room.preview(on: editor.design.boards[0])?.layers.first,
+                  let data = preview.paint?.imageData, data.count < 512 * 1024, NSImage(data: data) != nil else { return }
+            firstPreview = Date().timeIntervalSince(started)
+            var concurrent = editor.design
+            concurrent.boards[1].layers[0].x = 91
+            editor.replace(with: concurrent)
+        }
+        defer { observe.cancel() }
         host.replace(with: design)
-        try await waitFor("File import reached the editor") { editor.design == design }
+        design.boards[1].layers[0].x = 91
+        try await waitFor("Original image and concurrent guest move converged") { editor.design == design && host.design == design }
+        let elapsed = Date().timeIntervalSince(started)
+        let first = try XCTUnwrap(firstPreview)
+        XCTAssertLessThan(first, elapsed)
+        print("Shared TIFF, \(tiff.count) bytes: preview \(first)s, original and concurrent move \(elapsed)s")
         try FileManager.default.removeItem(at: file)
 
         let pasteboard = NSPasteboard.withUniqueName()
@@ -312,8 +334,14 @@ extension LiveRoomTests {
         design = host.design
         design.boards[0].layers[0].paint?.originalImageData = tiff
         host.replace(with: design)
+        var sawJoiningPreview = false
+        let joining = late.room.$joiningPreview.compactMap { $0 }.sink { preview in
+            sawJoiningPreview = preview.boards.first?.layers.first?.paint?.imageData.flatMap(NSImage.init(data:)) != nil
+        }
+        defer { joining.cancel() }
         late.room.start(invitation: invitation)
         try await waitFor("Late guest received the full canvas") { docs.allSatisfy { $0.design == design && $0.room.connected } }
+        XCTAssertTrue(sawJoiningPreview)
         let paint = try XCTUnwrap(late.design.boards[0].layers[0].paint)
         XCTAssertEqual(paint.renderedImage?.size, artwork.rect.size)
         XCTAssertEqual(paint.originalImageData, tiff)
@@ -322,16 +350,80 @@ extension LiveRoomTests {
         moved.boards[0].layers[1].paint?.imagePlacement = CGRect(x: 0.1, y: 0.2, width: 0.8, height: 0.8)
         late.replace(with: moved)
         try await waitFor("Remote image edits converged") { docs.allSatisfy { $0.design == moved } }
+
+        var upload = artwork
+        upload.id = UUID()
+        upload.name = "Guest artwork"
+        var sawGuestPreview = Set<UUID>()
+        let subscriptions = [editor, host].map { recipient in
+            recipient.room.draftChanges.sink {
+                let board = recipient.design.boards[0]
+                if !board.layers.contains(where: { $0.id == upload.id }),
+                   recipient.room.preview(on: board)?.layers.contains(where: { $0.id == upload.id }) == true {
+                    sawGuestPreview.insert(recipient.session)
+                }
+            }
+        }
+        defer { subscriptions.forEach { $0.cancel() } }
+        moved.boards[0].layers.append(upload)
+        late.replace(with: moved)
+        try await waitFor("Guest upload reached the host and the other editor") { docs.allSatisfy { $0.design == moved } }
+        XCTAssertEqual(sawGuestPreview, [editor.session, host.session])
     }
 }
 
 extension LiveRoomTests {
+    func testNoisyTransparentImageIsVisibleBeforeTheOriginalBlocks() throws {
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1024, pixelsHigh: 1024,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bitmapFormat: .alphaNonpremultiplied, bytesPerRow: 0, bitsPerPixel: 32))
+        let pixels = try XCTUnwrap(rep.bitmapData)
+        arc4random_buf(pixels, rep.bytesPerRow * rep.pixelsHigh)
+        let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+        let original = RoomPacket.edit(UUID(), LiveEdits(.null, .bytes(png)))
+        let packet = PeerIO(kind: "send", id: "peer", packet: original)
+        var wireSize = 0, firstSize = 0
+        var preview: Data?, final: Data?
+        let reader = RoomMessageReader()
+        try RoomMessageWriter.write(packet, streamMedia: true, fastMedia: true) { line in
+            wireSize += line.count
+            var incoming = try XCTUnwrap(JSONSerialization.jsonObject(with: line) as? [String: Any])
+            incoming["kind"] = "message"
+            let event = try reader.message(JSONSerialization.data(withJSONObject: incoming))
+            switch event.packet {
+            case let .mediaPreview(.edit(_, edits)):
+                if case let .bytes(image)? = edits.changes.first?.value { preview = image }
+                firstSize = wireSize
+            case let .edit(_, edits):
+                if case let .bytes(image)? = edits.changes.first?.value { final = image }
+            default: break
+            }
+        }
+        XCTAssertNotNil(try NSImage(data: XCTUnwrap(preview)))
+        XCTAssertGreaterThan(firstSize, 0)
+        XCTAssertLessThan(firstSize, png.count / 12)
+        XCTAssertEqual(final, png)
+    }
+
+    func testLosslessPackingAndInvalidMediaBlocks() throws {
+        let raw = Data(repeating: 45, count: RoomMediaBlock.chunkSize)
+        let block = RoomMediaBlock(index: 0, offset: 0, total: raw.count, data: raw)
+        let compressed = block.packed()
+        XCTAssertLessThan(compressed.data.count, raw.count / 8)
+        XCTAssertEqual(try compressed.unpacked(), raw)
+        var invalid = compressed
+        invalid.expandedSize = raw.count + 1
+        XCTAssertThrowsError(try invalid.unpacked())
+        invalid.expandedSize = 2
+        XCTAssertThrowsError(try invalid.unpacked())
+    }
+
     func testLegacyRoomMediaAndIncompleteTransfers() throws {
         enum LegacyGreeting: Codable { case hello(StudioIdentity) }
         let user = StudioIdentity(name: "Alex", username: "alex", photo: nil)
         let decoder = JSONDecoder(), encoder = JSONEncoder()
         let oldHello = try encoder.encode(LegacyGreeting.hello(user))
-        guard case let .hello(identity, capability) = try decoder.decode(RoomPacket.self, from: oldHello) else { return XCTFail() }
+        guard case let .hello(identity, capability, _) = try decoder.decode(RoomPacket.self, from: oldHello) else { return XCTFail() }
         XCTAssertEqual(identity, user)
         XCTAssertNil(capability)
         let newHello = try encoder.encode(RoomPacket.hello(user, streamsMedia: true))

@@ -23,6 +23,7 @@ struct ChatGPTDesignPanel: View {
     let restoreScope: (UUID?, UUID?) -> Void
     let target: () throws -> AssistantTarget
     let apply: (AssistantEdits, AssistantTarget, UUID) throws -> Void
+    var openNotesWriter: ((NotesWriterRequest) -> Void)?
     let close: () -> Void
     @Environment(\.roomUndo) private var documentUndo
     @State private var undoReply: UUID?
@@ -267,17 +268,30 @@ struct ChatGPTDesignPanel: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Menu {
-                Button("Selected layer") { documentScope = false }
-                    .disabled(selected == nil)
-                Button("Design file") { documentScope = true }
-            } label: {
-                Label(documentScope ? "Design file" : selected?.name ?? "Select a layer",
-                      systemImage: documentScope ? "doc" : selected?.icon ?? "scope")
-                    .font(.caption.weight(.medium)).lineLimit(1)
+            HStack {
+                Menu {
+                    Button("Selected layer") { documentScope = false }
+                        .disabled(selected == nil)
+                    Button("Design file") { documentScope = true }
+                } label: {
+                    Label(documentScope ? "Design file" : selected?.name ?? "Select a layer",
+                          systemImage: documentScope ? "doc" : selected?.icon ?? "scope")
+                        .font(.caption.weight(.medium)).lineLimit(1)
+                }
+                .menuStyle(.borderlessButton).fixedSize().disabled(job != nil)
+                .accessibilityLabel("Chat scope")
+                Spacer()
+                if let openNotesWriter {
+                    Menu {
+                        if let selected, let board = boards.first(where: { $0.id == pageID }),
+                           let slide = board.slides.first(where: { $0.id == selected.id || board.scene.ancestors(of: selected.id).contains($0.id) }) {
+                            Button("This slide") { openNotesWriter(writerRequest(slide: slide.id)) }
+                        }
+                        Button("Entire presentation") { openNotesWriter(writerRequest(slide: nil)) }
+                    } label: { Label("Notes Writer", systemImage: "text.bubble") }
+                    .menuStyle(.borderlessButton).fixedSize().disabled(job != nil)
+                }
             }
-            .menuStyle(.borderlessButton).fixedSize().disabled(job != nil)
-            .accessibilityLabel("Chat scope")
             if let workThread, workThread != thread {
                 Text("Finishing the request for the previous selection…").font(.caption).foregroundStyle(.secondary)
             }
@@ -296,25 +310,8 @@ struct ChatGPTDesignPanel: View {
             HStack(spacing: 5) {
                 Button(action: chooseFiles) { Image(systemName: "paperclip").frame(width: 22, height: 24) }
                     .buttonStyle(.plain).help("Attach images or documents").accessibilityLabel("Attach images or documents")
-                if provider == "codex", let selected = models.first(where: { $0.slug == model }), let options = selected.codexOptions {
-                    CodexModelPicker(model: selected, options: options, models: models, selectModel: selectModel)
-                        .id(selected.slug)
-                        .disabled(job != nil)
-                } else if provider == "antigravity", let googleCatalog {
-                    AntigravityModelPicker(catalog: googleCatalog, selected: model, selectModel: selectModel)
-                        .disabled(job != nil)
-                } else {
-                    Menu {
-                        Text(providerName)
-                        ForEach(models) { option in
-                            ModelMenuChoice(title: option.display_name, selected: model == option.slug) {
-                                selectModel(option.slug)
-                            }
-                        }
-                    } label: {
-                        Text(models.first { $0.slug == model }?.display_name ?? providerName).font(.caption.weight(.medium)).lineLimit(1)
-                    }.menuStyle(.borderlessButton).fixedSize().disabled(job != nil)
-                }
+                DesignModelPicker(provider: provider, models: models, model: model, googleCatalog: googleCatalog, selectModel: selectModel)
+                    .disabled(job != nil)
                 if showUsage, provider == "codex", let remaining = windows.map(\.remaining).min() {
                     let details = (["Codex plan usage"] + windows.map(\.detail)).joined(separator: "\n")
                     ZStack {
@@ -341,6 +338,11 @@ struct ChatGPTDesignPanel: View {
         .padding(12).background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
         .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(focused ? chatAccent.opacity(0.7) : .secondary.opacity(0.35), lineWidth: 1).allowsHitTesting(false) }
         .padding(12)
+    }
+
+    private func writerRequest(slide: UUID?) -> NotesWriterRequest {
+        NotesWriterRequest(slide: slide, provider: provider, model: model, chatThread: thread,
+                           brief: draft.wrappedValue, attachments: attachments)
     }
 
     private func selectModel(_ slug: String) {
@@ -513,7 +515,10 @@ struct ChatGPTDesignPanel: View {
         job = Task { @MainActor in
             defer { chat.sending = false; job = nil; activeWork = nil; workThread = nil; usageRevision += 1 }
             do {
-                let context = try snapshot.context()
+                var context = try snapshot.context()
+                if snapshot.workspace == .slides {
+                    context += "\nDefault speaking pace for timed speaker notes: \(NotesWriterRequest.preferredPace) words per minute unless the presenter specifies another pace."
+                }
                 let sendImages = UserDefaults.standard.object(forKey: "designImages-" + provider) as? Bool ?? true
                 let preview = external != nil && !sendImages ? [] : try snapshot.visualContext()
                 let preparation = Task.detached(priority: .userInitiated) {
@@ -620,7 +625,7 @@ private struct DesignWorkDisclosure: View {
     }
 }
 
-private struct DesignChatAttachmentStrip: View {
+struct DesignChatAttachmentStrip: View {
     let previews: [DesignChatAttachment.Preview]
     var remove: ((UUID) -> Void)?
     @State private var expanded: DesignChatAttachment.Preview?

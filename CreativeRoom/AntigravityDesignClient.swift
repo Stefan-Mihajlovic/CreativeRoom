@@ -103,12 +103,12 @@ struct AntigravityDesignClient {
         }
     }
 
-    func generate(model: String, context: String, history: [[String: String]], prompt: String, references: [DesignChatAttachment.Part]) async throws -> (AssistantEdits, Int?) {
+    func generate(model: String, context: String, history: [[String: String]], prompt: String, references: [DesignChatAttachment.Part], instructions: String = AssistantEdits.instructions) async throws -> (AssistantEdits, Int?) {
         try await session(seconds: 300) { rpc, session in
             guard let id = session["sessionId"] as? String else { throw AssistantError("Google could not open a design session.") }
             _ = try await rpc.call("session/set_model", ["sessionId": id, "modelId": model])
             let data = try JSONSerialization.data(withJSONObject: ["selection": context, "conversation": history, "request": prompt])
-            var content = [["type": "text", "text": AssistantEdits.instructions + "\nRespond directly without using tools.\n" + String(decoding: data, as: UTF8.self)]]
+            var content = [["type": "text", "text": instructions + "\nRespond directly without using tools.\n" + String(decoding: data, as: UTF8.self)]]
             for reference in references {
                 switch reference {
                 case .text(let text): content.append(["type": "text", "text": text])

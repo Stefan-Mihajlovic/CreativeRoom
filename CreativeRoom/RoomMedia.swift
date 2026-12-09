@@ -1,4 +1,7 @@
-import Foundation
+import AppKit
+import Compression
+import ImageIO
+import UniformTypeIdentifiers
 
 // The design tree holds the original bytes. Its JSON structure can therefore
 // be diffed, validated and sent without repeatedly expanding images to base64.
@@ -55,6 +58,37 @@ struct RoomMediaBlock: Codable {
     let offset: Int
     let total: Int
     let data: Data
+    var expandedSize: Int? = nil
+
+    // Compress each block independently so the receiver never needs a second
+    // full-size copy. Incompressible JPEG, PNG and video blocks go out as-is.
+    func packed() -> Self {
+        guard data.count >= 4096 else { return self }
+        var packed = Data(count: data.count * 7 / 8)
+        let capacity = packed.count
+        let length = packed.withUnsafeMutableBytes { dst in data.withUnsafeBytes { src in
+            compression_encode_buffer(dst.bindMemory(to: UInt8.self).baseAddress!, capacity,
+                                      src.bindMemory(to: UInt8.self).baseAddress!, src.count, nil, COMPRESSION_LZ4)
+        }}
+        guard length > 0 else { return self }
+        packed.count = length
+        return Self(index: index, offset: offset, total: total, data: packed, expandedSize: data.count)
+    }
+
+    func unpacked() throws -> Data {
+        guard let size = expandedSize else { return data }
+        guard (1...Self.chunkSize).contains(size), !data.isEmpty, data.count < size else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        var output = Data(count: size + 1)
+        let length = output.withUnsafeMutableBytes { dst in data.withUnsafeBytes { src in
+            compression_decode_buffer(dst.bindMemory(to: UInt8.self).baseAddress!, dst.count,
+                                      src.bindMemory(to: UInt8.self).baseAddress!, src.count, nil, COMPRESSION_LZ4)
+        }}
+        guard length == size else { throw CocoaError(.fileReadCorruptFile) }
+        output.count = size
+        return output
+    }
 }
 
 struct RoomMediaInbox {
@@ -65,16 +99,18 @@ struct RoomMediaInbox {
     private var currentSize: Int?
 
     mutating func append(_ block: RoomMediaBlock) throws {
+        let bytes = try block.unpacked()
         guard block.index == assets.count, assets.count < 100_000,
               block.offset == partial.count, (0...Self.limit).contains(block.total),
               currentSize == nil || currentSize == block.total,
               block.total >= block.offset,
-              block.data.count == min(block.total - block.offset, RoomMediaBlock.chunkSize),
-              count <= Self.limit - block.data.count else { throw CocoaError(.fileReadCorruptFile) }
+              bytes.count == min(block.total - block.offset, RoomMediaBlock.chunkSize),
+              count <= Self.limit - bytes.count else { throw CocoaError(.fileReadCorruptFile) }
         currentSize = block.total
-        partial.append(block.data)
-        count += block.data.count
+        partial.append(bytes)
+        count += bytes.count
         if partial.count == block.total {
+            ImageRasterCache.prepareReceived(partial)
             assets.append(partial)
             partial = Data()
             currentSize = nil
@@ -119,7 +155,7 @@ final class RoomMessageReader {
 }
 
 enum RoomMessageWriter {
-    static func write(_ message: PeerIO, streamMedia: Bool, line: (Data) throws -> Void) throws {
+    static func write(_ message: PeerIO, streamMedia: Bool, fastMedia: Bool = false, line: (Data) throws -> Void) throws {
         let media = RoomMedia()
         let encoder = streamMedia ? media.encoder() : JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
@@ -128,16 +164,76 @@ enum RoomMessageWriter {
               media.assets.reduce(0, { $0 + $1.count }) <= RoomMediaInbox.limit else { throw CocoaError(.fileReadTooLarge) }
         let plain = JSONEncoder()
         plain.outputFormatting = [.withoutEscapingSlashes]
+        if fastMedia, let preview = try preview(of: message, metadata: metadata, assets: media.assets) {
+            try write(preview, streamMedia: true, fastMedia: true, line: line)
+        }
         for (index, asset) in media.assets.enumerated() {
             var offset = 0
             repeat {
                 let end = min(asset.count, offset + RoomMediaBlock.chunkSize)
                 let block = RoomMediaBlock(index: index, offset: offset, total: asset.count,
-                                           data: asset.subdata(in: (asset.startIndex + offset)..<(asset.startIndex + end)))
-                try line(plain.encode(PeerIO(kind: "send", id: message.id, packet: .mediaBlock(block))))
+                                           data: Data(asset[(asset.startIndex + offset)..<(asset.startIndex + end)]))
+                try line(plain.encode(PeerIO(kind: "send", id: message.id, packet: .mediaBlock(fastMedia ? block.packed() : block), binaryMedia: fastMedia ? true : nil)))
                 offset = end
             } while offset < asset.count
         }
         try line(metadata)
+    }
+
+    private static let thumbnails: NSCache<NSData, NSData> = {
+        let cache = NSCache<NSData, NSData>()
+        cache.totalCostLimit = 96 << 20
+        return cache
+    }()
+
+    private static func thumbnail(_ data: Data) -> Data? {
+        let key = data as NSData
+        if let cached = thumbnails.object(forKey: key) { return cached as Data }
+        guard var source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        // Noisy transparent artwork can make even a small PNG surprisingly large.
+        // Downsample the already reduced image when we need a smaller first paint.
+        for edge in [768, 320, 128] {
+            guard let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: edge
+            ] as CFDictionary) else { return nil }
+            let output = NSMutableData()
+            let alpha = [.first, .last, .premultipliedFirst, .premultipliedLast, .alphaOnly].contains(thumb.alphaInfo)
+            let format = alpha ? UTType.png : UTType.jpeg
+            guard let dest = CGImageDestinationCreateWithData(output, format.identifier as CFString, 1, nil) else { return nil }
+            CGImageDestinationAddImage(dest, thumb, [kCGImageDestinationLossyCompressionQuality: 0.68] as CFDictionary)
+            guard CGImageDestinationFinalize(dest) else { return nil }
+            if output.length <= 96 * 1024 {
+                thumbnails.setObject(output, forKey: key, cost: output.length + data.count)
+                return output as Data
+            }
+            guard let smaller = CGImageSourceCreateWithData(output, nil) else { return nil }
+            source = smaller
+        }
+        return nil
+    }
+
+    private static func preview(of message: PeerIO, metadata: Data, assets: [Data]) throws -> PeerIO? {
+        switch message.packet {
+        case .welcome, .edit, .commit: break
+        default: return nil
+        }
+        guard assets.contains(where: { $0.count >= 256 * 1024 }) else { return nil }
+        var reduced = false
+        var bytes = 0
+        var small: [Data] = []
+        for asset in assets {
+            let value: Data
+            if asset.count >= 128 * 1024 {
+                if let image = thumbnail(asset) { value = image; reduced = true }
+                else { value = asset.count < 256 * 1024 ? asset : Data() }
+            } else { value = asset }
+            bytes += value.count
+            guard bytes <= 16 << 20 else { return nil }
+            small.append(value)
+        }
+        guard reduced, let packet = try RoomMedia(small).decoder().decode(PeerIO.self, from: metadata).packet else { return nil }
+        return PeerIO(kind: message.kind, id: message.id, packet: .mediaPreview(packet))
     }
 }

@@ -195,3 +195,32 @@ struct AntigravityModelPicker: View {
         .help("Choose Antigravity model and thinking effort")
     }
 }
+
+struct DesignModelPicker: View {
+    let provider: String
+    let models: [ChatGPTModel]
+    let model: String
+    let googleCatalog: AntigravityDesignClient.Catalog?
+    let selectModel: (String) -> Void
+    private var providerName: String { DesignProviderOption.options.first { $0.id == provider }?.name ?? provider }
+
+    var body: some View {
+        if provider == "codex", let selected = models.first(where: { $0.slug == model }), let options = selected.codexOptions {
+            CodexModelPicker(model: selected, options: options, models: models, selectModel: selectModel)
+                .id(selected.slug)
+        } else if provider == "antigravity", let googleCatalog {
+            AntigravityModelPicker(catalog: googleCatalog, selected: model, selectModel: selectModel)
+        } else {
+            Menu {
+                Text(providerName)
+                ForEach(models) { option in
+                    ModelMenuChoice(title: option.display_name, selected: model == option.slug) {
+                        selectModel(option.slug)
+                    }
+                }
+            } label: {
+                Text(models.first { $0.slug == model }?.display_name ?? providerName).font(.caption.weight(.medium)).lineLimit(1)
+            }.menuStyle(.borderlessButton).fixedSize()
+        }
+    }
+}

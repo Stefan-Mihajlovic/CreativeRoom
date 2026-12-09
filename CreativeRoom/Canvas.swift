@@ -1314,7 +1314,12 @@ final class DrawingView: NSView {
                     path.stroke()
                 }
             } else {
-                BoardRenderer.drawLayers(art.layers, excluding: editingID, background: background, children:graph.children,effectsCache:peerBoard == nil && preview == nil && crop == nil && animation == nil && !graph.hasPlayingVideo ? effectsCache : nil,video:movies.frame)
+                ImageRasterCache.$interactiveRedraw.withValue({ [weak self] in
+                    self?.effectsCache.rasters.removeAllObjects()
+                    self?.needsDisplay = true
+                }) {
+                    BoardRenderer.drawLayers(art.layers, excluding: editingID, background: background, children:graph.children,effectsCache:peerBoard == nil && preview == nil && crop == nil && animation == nil && !graph.hasPlayingVideo ? effectsCache : nil,video:movies.frame)
+                }
             }
             movies.end()
         }
