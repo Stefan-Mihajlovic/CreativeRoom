@@ -129,8 +129,14 @@ enum CanvasDocumentImport {
             await activity.update(job, "Placing editable layers…")
             var layers = try JSONDecoder().decode([Layer].self, from: Data(contentsOf: output, options: .mappedIfSafe))
             let geometry = try JSONDecoder().decode([String: PDFLineLayout].self, from: Data(contentsOf: textLayout))
+            if url.pathExtension.lowercased() == "pdf" {
+                layers = PDFParagraphImport.place(layers, geometry: geometry)
+            } else {
+                for i in layers.indices {
+                    geometry[layers[i].id.uuidString.lowercased()]?.place(&layers[i])
+                }
+            }
             for i in layers.indices {
-                if let line = geometry[layers[i].id.uuidString.lowercased()] { line.place(&layers[i]) }
                 if layers[i].kind == .image { layers[i].migrateImageFill() }
             }
             guard Artboard.validLayers(layers) else { throw AssistantError("The imported document contains invalid geometry.") }
@@ -150,6 +156,12 @@ struct PDFLineLayout: Decodable {
         var settings = layer.typography
         settings.verticalAlignment = .top
         layer.typeSettings = settings
+        // Keep the source face for styled spans even when this Mac substitutes a font.
+        let sourceFace = layer.fontName ?? layer.font.fontName
+        let italic = sourceFace.localizedCaseInsensitiveContains("italic") || sourceFace.localizedCaseInsensitiveContains("oblique")
+        let baseRun = TextRun(location: 0, length: layer.text.utf16.count, fontName: sourceFace,
+                              size: layer.fontSize, color: layer.fill, systemBold: layer.bold, italic: italic)
+        if NSFont(name: sourceFace, size: layer.fontSize) == nil { layer.textRuns = [baseRun] }
         let text = layer.attributedText
         let glyphs = GlyphLayout(text, width: .greatestFiniteMagnitude)
         guard glyphs.range.length > 0 else { return }
@@ -175,12 +187,14 @@ struct PDFLineLayout: Decodable {
         }
         if stroke != 0 || tracking.contains(where: { $0 != 0 }) {
             var runs: [TextRun] = []
-            let face = layer.font.fontName
             var start = 0
             for end in 1...length where end == length || tracking[end] != tracking[start] {
-                runs.append(TextRun(location: start, length: end - start, fontName: face,
-                                    size: layer.fontSize, color: layer.fill, tracking: tracking[start],
-                                    strokePercent: stroke == 0 ? nil : stroke))
+                var run = baseRun
+                run.location = start
+                run.length = end - start
+                run.tracking = tracking[start]
+                run.strokePercent = stroke == 0 ? nil : stroke
+                runs.append(run)
                 start = end
             }
             layer.textRuns = runs

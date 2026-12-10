@@ -17,7 +17,11 @@ struct TextRun: Codable, Equatable {
     var strokePercent: Double?
 
     var face: (font: NSFont, stroke: Double) {
-        var base = NSFont(name: fontName, size: size) ?? NSFont.systemFont(ofSize: size, weight: systemBold == true ? .bold : .regular)
+        // AppKit can resolve a saved private system face to Times New Roman. Recreate
+        // that face through the system font API when editing an imported paragraph.
+        let system = fontName.hasPrefix(".SF") || fontName.hasPrefix(".AppleSystemUIFont")
+        let fallbackWeight: NSFont.Weight = systemBold == true || (system && fontName.localizedCaseInsensitiveContains("bold")) ? .bold : .regular
+        var base = (system ? nil : NSFont(name: fontName, size: size)) ?? NSFont.systemFont(ofSize: size, weight: fallbackWeight)
         var stroke = strokePercent ?? 0
         if systemBold == true && !NSFontManager.shared.traits(of: base).contains(.boldFontMask) {
             // PowerPoint emboldens an explicitly named face in place, preserving its advances.
@@ -28,7 +32,9 @@ struct TextRun: Codable, Equatable {
                 base = NSFontManager.shared.convert(base, toHaveTrait: .boldFontMask)
             }
         }
-        if italic == true { base = NSFontManager.shared.convert(base, toHaveTrait: .italicFontMask) }
+        if italic == true || (system && italic == nil && fontName.localizedCaseInsensitiveContains("italic")) {
+            base = NSFontManager.shared.convert(base, toHaveTrait: .italicFontMask)
+        }
         if let weight {
             let descriptor = base.fontDescriptor.addingAttributes([.variation: [NSNumber(value: 0x77676874): weight]])
             base = NSFont(descriptor: descriptor, size: size) ?? base

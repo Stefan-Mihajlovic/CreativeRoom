@@ -45,6 +45,7 @@
 		35564E1E1CC202E30BAAA22B /* Comments.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDD3F102FFD44C57D3AFA88 /* Comments.swift */; };
 		379B37E7A3D81C8A7786D5D5 /* CanvasStackSpacing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EEF4147FDE2E7D32507713C /* CanvasStackSpacing.swift */; };
 		3B26929C41A2BD38B41D7DE2 /* Starter Designs in Resources */ = {isa = PBXBuildFile; fileRef = 53FBA66DF2E38AB664A22E51 /* Starter Designs */; };
+		3B4ED417F278503420F094A7 /* PDFParagraphImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD2E2DC3A2FA35372CAB1FB3 /* PDFParagraphImport.swift */; };
 		3C43EECFD288CAC6FE8DD3E7 /* AssistantLayoutCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E910D2DEB764DEAA76765BD /* AssistantLayoutCheck.swift */; };
 		3CFD2BEDAB76FC3C75CEE23F /* GlassTinted.png in Resources */ = {isa = PBXBuildFile; fileRef = ABDCB181D12C2991C9097657 /* GlassTinted.png */; };
 		43A52CA36579F061CA3B64A5 /* VectorToolShelf.swift in Sources */ = {isa = PBXBuildFile; fileRef = D694D164B4863214469E89E7 /* VectorToolShelf.swift */; };
@@ -311,6 +312,7 @@
 		D31FD5BAE1FB131EE305DF5E /* PresentationMaster.zip */ = {isa = PBXFileReference; lastKnownFileType = archive.zip; path = PresentationMaster.zip; sourceTree = "<group>"; };
 		D694D164B4863214469E89E7 /* VectorToolShelf.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VectorToolShelf.swift; sourceTree = "<group>"; };
 		D952A32594E444BDC1DC7427 /* DevHandoff.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevHandoff.swift; sourceTree = "<group>"; };
+		DD2E2DC3A2FA35372CAB1FB3 /* PDFParagraphImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFParagraphImport.swift; sourceTree = "<group>"; };
 		DD9FE8F80C206A1EA1789846 /* DesignWorkspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignWorkspace.swift; sourceTree = "<group>"; };
 		DDF5C07ECCAA84CCDBD6758A /* DesignChatInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignChatInput.swift; sourceTree = "<group>"; };
 		DE6923B912D6AD7560B74B9B /* LayerPaste.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayerPaste.swift; sourceTree = "<group>"; };
@@ -443,6 +445,7 @@
 				BF16F40641B982CC00FFD6C1 /* PageScene.swift */,
 				988E8CCB32347D2D0C64A117 /* Paint.swift */,
 				86D1B547ADC0E93778351D3A /* PaintInspector.swift */,
+				DD2E2DC3A2FA35372CAB1FB3 /* PDFParagraphImport.swift */,
 				3CFAA8E177C650FA83C2EB51 /* PowerPointShape.swift */,
 				D31FD5BAE1FB131EE305DF5E /* PresentationMaster.zip */,
 				6DE9521CF8C33FB6F4586448 /* ProjectHome.swift */,
@@ -869,6 +872,7 @@
 				0A88CE6142DE79D1359D8BF3 /* ModelProvider.swift in Sources */,
 				B85689C7470C6C8C6BAA806F /* NotesWriter.swift in Sources */,
 				20F1187C8CB382A1511C551A /* NumericDrag.swift in Sources */,
+				3B4ED417F278503420F094A7 /* PDFParagraphImport.swift in Sources */,
 				4ADD732F6EA73CDCE7DDAADE /* PageScene.swift in Sources */,
 				03B8A2857882C82C1351F7B5 /* Paint.swift in Sources */,
 				F530FF8BD4FAA8D0DDD9ADF6 /* PaintInspector.swift in Sources */,
@@ -1070,7 +1074,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 123;
+				CURRENT_PROJECT_VERSION = 124;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = CreativeRoom/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1105,7 +1109,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 123;
+				CURRENT_PROJECT_VERSION = 124;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = CreativeRoom/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (

@@ -229,6 +229,47 @@ extension LocalEditingToolsTests {
         XCTAssertGreaterThanOrEqual(narrow.textDrawingRect.width, narrow.measuredTextSize.width)
     }
 
+    @MainActor func testPDFImportBuildsAnEditableParagraphAcrossWrappedLinesAndEmphasis() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        var page = CGRect(x: 0, y: 0, width: 420, height: 150)
+        let context = try XCTUnwrap(CGContext(url as CFURL, mediaBox: &page, nil))
+        context.beginPDFPage(nil)
+        func write(_ string: String, x: CGFloat, y: CGFloat, bold: Bool = false) -> CGFloat {
+            let face = NSFont(name: bold ? "Helvetica-Bold" : "Helvetica", size: 12)!
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: string, attributes: [
+                .font: face, .foregroundColor: bold ? NSColor.red : NSColor.black
+            ]))
+            context.textPosition = CGPoint(x: x, y: y)
+            CTLineDraw(line, context)
+            return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        }
+        _ = write("Ovo je prva rečenica u pasusu.", x: 12, y: 120)
+        let start = write("Ima ", x: 12, y: 103)
+        let accent = write("67 hiljada", x: 12 + start, y: 103, bold: true)
+        _ = write(" zaposlenih.", x: 12 + start + accent, y: 103)
+        _ = write("Druga kolona", x: 300, y: 103)
+        context.setFillColor(NSColor.gray.cgColor)
+        context.fill(CGRect(x: 12, y: 89, width: 160, height: 1))
+        _ = write("Drugi pasus.", x: 12, y: 86)
+        context.endPDFPage()
+        context.closePDF()
+
+        let imported = try await CanvasDocumentImport.layers(from: url)
+        let texts = imported.filter { $0.kind == .text }
+        XCTAssertEqual(texts.count, 3)
+        let paragraph = try XCTUnwrap(texts.first)
+        XCTAssertEqual(paragraph.text.replacingOccurrences(of: "\n", with: " "),
+                       "Ovo je prva rečenica u pasusu. Ima 67 hiljada zaposlenih.")
+        XCTAssertEqual(paragraph.textResizing, .autoHeight)
+        XCTAssertEqual(paragraph.resolvedLineHeight, 17, accuracy: 0.1)
+        let range = (paragraph.text as NSString).range(of: "67 hiljada")
+        let attributes = paragraph.attributedText.attributes(at: range.location, effectiveRange: nil)
+        XCTAssertTrue(NSFontManager.shared.traits(of: try XCTUnwrap(attributes[.font] as? NSFont)).contains(.boldFontMask))
+        XCTAssertEqual((attributes[.foregroundColor] as? NSColor)?.hex, "FF0000")
+        XCTAssertEqual(texts.dropFirst().map { $0.text.trimmingCharacters(in: .whitespaces) }, ["Druga kolona", "Drugi pasus."])
+    }
+
     @MainActor func testDocumentImportPreservesVisibleCropRotationAndFrameOrder() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
