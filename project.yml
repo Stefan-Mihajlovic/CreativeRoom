@@ -64,7 +64,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: studio.creativeroom.editor$(CREATIVEROOM_BUNDLE_SUFFIX)
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         MARKETING_VERSION: "0.1.13"
-        CURRENT_PROJECT_VERSION: 124
+        CURRENT_PROJECT_VERSION: 125
   CreativeRoomTests:
     type: bundle.unit-test
     platform: macOS

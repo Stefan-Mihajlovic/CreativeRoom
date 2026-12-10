@@ -117,6 +117,10 @@ extension Artboard {
     private(set) var outgoing: Artboard?
     private(set) var transitionID = UUID()
     private var window: NSWindow?
+    private var presenterWindow: NSWindow?
+    private var speakerDisplay: CGDirectDisplayID?
+    private var audienceDisplay: CGDirectDisplayID?
+
     var activeScreen: UUID? { overlays.last ?? frameID }
     func page(containing id: UUID) -> Artboard? {
         pages.first { page in page.layers.contains { $0.id == id } && page.screens.contains { $0.id == id } }
@@ -205,6 +209,8 @@ extension Artboard {
     }
 
     func present(_ board: Artboard, frame: UUID, device: PreviewDevice, bars: Bool, slideshow: Bool = false, pages: [Artboard] = [], design: Design? = nil, presenter: Bool = false) {
+        let source = NSApp.keyWindow?.screen ?? NSScreen.main
+        if presenting { close() }
         runtime = design ?? Design(); runtime.boards = pages.isEmpty ? [board] : pages
         runtimeError = nil; scrollOffsets = [:]
         endTemporaryMonitor()
@@ -214,25 +220,81 @@ extension Artboard {
         self.slideshow = slideshow
         startBuilds(slideshow ? board.previewPage(frame) : nil)
         self.board = board; frameID = frame; self.device = device; self.bars = bars; rotated = false; history = []
-        if window == nil {
-            let w = NSWindow(contentRect: CGRect(x: 0,y: 0,width: 780,height: 660),
-                styleMask: [.titled,.closable,.miniaturizable,.resizable], backing: .buffered, defer: false)
-            w.tabbingMode = .disallowed
-            w.isReleasedWhenClosed = false
-            w.minSize = CGSize(width: 470, height: 340)
-            w.title = "Prototype"
-            w.contentView = NSHostingView(rootView: PrototypeStage(player: self))
-            w.delegate = self
-            w.center()
-            window = w
-        }
-        window?.title = slideshow ? "CreativeRoom Slides" : "Prototype"
+        speakerDisplay = source?.displayID
         presenting = true
-        window?.makeKeyAndOrderFront(nil)
-        if slideshow, let window, !window.styleMask.contains(.fullScreen) {
-            window.collectionBehavior.insert(.fullScreenPrimary)
-            window.toggleFullScreen(nil)
+        if slideshow {
+            NotificationCenter.default.addObserver(self, selector: #selector(displayConfigurationChanged),
+                name: NSApplication.didChangeScreenParametersNotification, object: nil)
         }
+        configureWindows(on: NSScreen.screens)
+    }
+
+    @objc private func displayConfigurationChanged() {
+        guard presenting, slideshow else { return }
+        configureWindows(on: NSScreen.screens)
+    }
+
+    func configureWindows(on screens: [NSScreen]) {
+        guard let speaker = screens.first(where: { $0.displayID == speakerDisplay }) ?? screens.first else { return }
+        speakerDisplay = speaker.displayID
+        let external = slideshow ? Self.audienceScreen(in: screens, speaker: speaker, preferred: audienceDisplay) : nil
+        if let external {
+            if presenterWindow == nil {
+                closeWindows()
+                let audience = AudienceWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+                audience.title = "CreativeRoom Slides"
+                audience.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1)
+                audience.backgroundColor = .black
+                audience.hasShadow = false
+                audience.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+                audience.contentView = NSHostingView(rootView: AudienceStage(player: self))
+                prepareWindow(audience)
+                window = audience
+                let console = titledWindow("Presenter Display")
+                console.collectionBehavior.insert(.fullScreenAuxiliary)
+                console.contentView = NSHostingView(rootView: PresenterDisplay(player: self))
+                presenterWindow = console
+            }
+            audienceDisplay = external.displayID
+            window?.setFrame(external.frame, display: true)
+            presenterWindow?.setFrame(speaker.visibleFrame, display: true)
+            window?.orderFront(nil)
+            presenterWindow?.makeKeyAndOrderFront(nil)
+        } else if window == nil || presenterWindow != nil {
+            closeWindows()
+            let stage = titledWindow(slideshow ? "CreativeRoom Slides" : "Prototype")
+            stage.contentView = NSHostingView(rootView: PrototypeStage(player: self))
+            stage.setFrameOrigin(CGPoint(x: speaker.visibleFrame.midX - stage.frame.width / 2,
+                                         y: speaker.visibleFrame.midY - stage.frame.height / 2))
+            window = stage
+            stage.makeKeyAndOrderFront(nil)
+            if slideshow {
+                stage.collectionBehavior.insert(.fullScreenPrimary)
+                stage.toggleFullScreen(nil)
+            }
+        }
+    }
+
+    static func audienceScreen(in screens: [NSScreen], speaker: NSScreen, preferred: CGDirectDisplayID?) -> NSScreen? {
+        let candidates = screens.filter {
+            $0.frame != speaker.frame && CGDisplayMirrorsDisplay($0.displayID) == kCGNullDirectDisplay
+        }
+        return candidates.first { $0.displayID == preferred } ?? candidates.first
+    }
+
+    private func titledWindow(_ title: String) -> NSWindow {
+        let stage = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 780, height: 660),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        stage.title = title
+        stage.minSize = CGSize(width: 470, height: 340)
+        prepareWindow(stage)
+        return stage
+    }
+
+    private func prepareWindow(_ window: NSWindow) {
+        window.tabbingMode = .disallowed
+        window.isReleasedWhenClosed = false
+        window.delegate = self
     }
 
     func toggleNotes() {
@@ -267,8 +329,36 @@ extension Artboard {
             activate(rule); waited = rule.delay
         }
     }
-    func close() { window?.close() }
-    func windowWillClose(_ notification: Notification) { endTemporaryMonitor(); presenting = false; window?.contentView = nil; window = nil }
+    private func closeWindows(closing: NSWindow? = nil) {
+        for stage in [presenterWindow, window].compactMap({ $0 }) {
+            stage.delegate = nil
+            stage.contentView = nil
+            if stage !== closing { stage.close() }
+        }
+        presenterWindow = nil
+        window = nil
+        audienceDisplay = nil
+    }
+
+    func close() { endPresentation() }
+    func windowWillClose(_ notification: Notification) { endPresentation(closing: notification.object as? NSWindow) }
+
+    private func endPresentation(closing: NSWindow? = nil) {
+        NotificationCenter.default.removeObserver(self, name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        endTemporaryMonitor()
+        presenting = false
+        closeWindows(closing: closing)
+    }
+}
+
+private extension NSScreen {
+    var displayID: CGDirectDisplayID {
+        (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? kCGNullDirectDisplay
+    }
+}
+
+private final class AudienceWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
 }
 
 struct PrototypeSurface: NSViewRepresentable {
@@ -492,49 +582,119 @@ private struct BuildFrames: TimelineSchedule {
     }
 }
 
-private struct SlideShowStage: View {
+private struct SlidePlayback: View {
     @ObservedObject var player: PrototypePlayer
+    var playMovies = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
+        if let timeline = player.timeline {
+            GeometryReader { proxy in
+                let size = timeline.art.rect.size
+                let scale = min(proxy.size.width / size.width, proxy.size.height / size.height)
+                TimelineView(BuildFrames(start: player.buildStart, duration: reduceMotion ? 0 : Double(timeline.duration(of: player.buildGroup))/1000)) { clock in
+                    let elapsed = reduceMotion ? Double.greatestFiniteMagnitude : clock.date.timeIntervalSince(player.buildStart)*1000
+                    PlaybackScreen(player: player, art: timeline.sample(group: player.buildGroup, elapsed: elapsed),
+                                   fitted: size, screen: size, scale: scale, playMovies: playMovies)
+                        .clipped()
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        } else { Spacer() }
+    }
+}
+
+private struct AudienceStage: View {
+    @ObservedObject var player: PrototypePlayer
+    var body: some View {
+        SlidePlayback(player: player)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.black)
+            .ignoresSafeArea()
+            .background { PrototypeKeys(player: player) }
+            .task(id: player.activeScreen) { await player.runDelays() }
+    }
+}
+
+private struct SlideShowStage: View {
+    @ObservedObject var player: PrototypePlayer
+    var body: some View {
         VStack(spacing: 0) {
-            if let timeline = player.timeline {
-                GeometryReader { proxy in
-                    let size = timeline.art.rect.size
-                    let scale = min(proxy.size.width / size.width, proxy.size.height / size.height)
-                    TimelineView(BuildFrames(start: player.buildStart, duration: reduceMotion ? 0 : Double(timeline.duration(of: player.buildGroup))/1000)) { clock in
-                        let elapsed = reduceMotion ? Double.greatestFiniteMagnitude : clock.date.timeIntervalSince(player.buildStart)*1000
-                        PlaybackScreen(player: player, art: timeline.sample(group: player.buildGroup, elapsed: elapsed),
-                                       fitted: size, screen: size, scale: scale)
-                            .clipped()
-                    }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            } else { Spacer() }
+            SlidePlayback(player: player)
             if player.showsNotes, let notes = player.visibleSlides.first(where: { $0.id == player.frameID })?.speakerNotes,
                !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 SlideNotesPanel(notes: notes).id(player.frameID)
             }
-            HStack(spacing: 18) {
-                Button { player.stepSlide(-1) } label: { Image(systemName: "chevron.left") }
-                    .accessibilityLabel("Previous").disabled(player.slideOffset(-1) == nil && player.buildGroup == 0)
-                if let index = player.visibleSlides.firstIndex(where: { $0.id == player.frameID }) {
-                    FramePicker(title:"Slide \(index + 1) of \(player.visibleSlides.count)",
-                        choices:player.pages.flatMap { page in page.slides.filter(\.visible).map { FrameChoice(page:page,layer:$0) } },
-                        selection:Binding(get:{ player.frameID },set:{ id in
-                            if let slide = player.visibleSlides.first(where:{ $0.id == id }) {
-                                player.go(slide.id,using:slide.slideTransition?.motion ?? PrototypeMotion())
-                            }
-                        })).frame(width:220)
-                }
-                Button { player.stepSlide(1) } label: { Image(systemName: "chevron.right") }
-                    .accessibilityLabel("Next").disabled(player.slideOffset(1) == nil && player.buildGroup == player.timeline?.last)
-                Divider().frame(height: 15)
-                Button { player.toggleNotes() } label: { Label("Notes", systemImage: "note.text") }
-                    .foregroundStyle(player.showsNotes ? Color.accentColor : .primary)
-                    .help("Show or hide speaker notes (N)")
-                Button { player.close() } label: { Label("End show", systemImage: "escape") }
-            }.buttonStyle(.borderless).padding(.vertical, 9)
+            SlideControls(player: player)
         }.frame(maxWidth: .infinity, maxHeight: .infinity).background(.black).preferredColorScheme(.dark)
         .background { PrototypeKeys(player: player) }
+    }
+}
+
+private struct PresenterDisplay: View {
+    @ObservedObject var player: PrototypePlayer
+
+    var body: some View {
+        VStack(spacing: 0) {
+            GeometryReader { geo in
+                VStack(alignment: .leading, spacing: 18) {
+                    let slide = player.visibleSlides.first { $0.id == player.frameID }
+                    HStack(spacing: 20) {
+                        SlidePlayback(player: player, playMovies: false)
+                            .frame(width: min(geo.size.width * 0.28, 260),
+                                   height: min(geo.size.height * 0.23, 150))
+                            .background(.black, in: RoundedRectangle(cornerRadius: 6))
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .allowsHitTesting(false)
+                        Text(slide?.name ?? "").font(.title2.weight(.semibold))
+                            .lineLimit(3)
+                    }
+                    Divider()
+                    if player.showsNotes {
+                        Label("Speaker notes", systemImage: "note.text")
+                            .font(.headline).foregroundStyle(.secondary)
+                        let notes = slide?.speakerNotes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                        ScrollView {
+                            Text(notes.isEmpty ? "No speaker notes for this slide." : notes)
+                                .font(.system(size: min(36, max(24, geo.size.width / 40))))
+                                .lineSpacing(8).textSelection(.enabled)
+                                .frame(maxWidth: 1000, alignment: .leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }.id(player.frameID)
+                    }
+                }
+                .padding(24)
+            }
+            Divider()
+            SlideControls(player: player)
+        }
+        .background(Color(white: 0.10))
+        .preferredColorScheme(.dark)
+        .background { PrototypeKeys(player: player) }
+    }
+}
+
+private struct SlideControls: View {
+    @ObservedObject var player: PrototypePlayer
+    var body: some View {
+        HStack(spacing: 18) {
+            Button { player.stepSlide(-1) } label: { Image(systemName: "chevron.left") }
+                .accessibilityLabel("Previous").disabled(player.slideOffset(-1) == nil && player.buildGroup == 0)
+            if let index = player.visibleSlides.firstIndex(where: { $0.id == player.frameID }) {
+                FramePicker(title:"Slide \(index + 1) of \(player.visibleSlides.count)",
+                    choices:player.pages.flatMap { page in page.slides.filter(\.visible).map { FrameChoice(page:page,layer:$0) } },
+                    selection:Binding(get:{ player.frameID },set:{ id in
+                        if let slide = player.visibleSlides.first(where:{ $0.id == id }) {
+                            player.go(slide.id,using:slide.slideTransition?.motion ?? PrototypeMotion())
+                        }
+                    })).frame(width:220)
+            }
+            Button { player.stepSlide(1) } label: { Image(systemName: "chevron.right") }
+                .accessibilityLabel("Next").disabled(player.slideOffset(1) == nil && player.buildGroup == player.timeline?.last)
+            Divider().frame(height: 15)
+            Button { player.toggleNotes() } label: { Label("Notes", systemImage: "note.text") }
+                .foregroundStyle(player.showsNotes ? Color.accentColor : .primary)
+                .help("Show or hide speaker notes (N)")
+            Button { player.close() } label: { Label("End show", systemImage: "escape") }
+        }.buttonStyle(.borderless).padding(.vertical, 9)
     }
 }
 
@@ -567,9 +727,10 @@ private struct PlaybackScreen: View {
     let art: Artboard
     let fitted, screen: CGSize
     let scale: CGFloat
+    var playMovies = true
     var body: some View {
         ZStack {
-            PrototypeSurface(art: art, playMovies: true, activate: player.activate, playback: player, outgoing: player.outgoing,
+            PrototypeSurface(art: art, playMovies: playMovies, activate: player.activate, playback: player, outgoing: player.outgoing,
                     motion: player.motion, transitionID: player.transitionID)
                 .frame(width: fitted.width*scale, height: fitted.height*scale)
             ForEach(player.overlays, id: \.self) { id in
@@ -578,7 +739,7 @@ private struct PlaybackScreen: View {
                     Color.black.opacity(0.35).contentShape(Rectangle()).onTapGesture {
                         player.activate(PrototypeInteraction(action: .close))
                     }
-                    PrototypeSurface(art: overlay, playMovies: true, activate: player.activate, playback: player)
+                    PrototypeSurface(art: overlay, playMovies: playMovies, activate: player.activate, playback: player)
                         .frame(width: overlay.width*ratio*scale, height: overlay.height*ratio*scale)
                         .transition(player.motion.overlayTransition)
                 }

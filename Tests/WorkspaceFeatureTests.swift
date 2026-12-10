@@ -310,6 +310,63 @@ extension WorkspaceFeatureTests {
         XCTAssertTrue(Artboard.validLayers(mid.layers))
     }
 
+    @MainActor func testPresentationUsesSeparateScreensAndOnePlaybackSession() async throws {
+        let speaker = try XCTUnwrap(NSApp.keyWindow?.screen ?? NSScreen.main)
+        XCTAssertNil(PrototypePlayer.audienceScreen(in: [speaker], speaker: speaker, preferred: nil))
+        guard let external = PrototypePlayer.audienceScreen(in: NSScreen.screens, speaker: speaker, preferred: nil) else {
+            throw XCTSkip("Presentation window placement requires two independent displays.")
+        }
+
+        var first = Layer(kind: .frame, name: "Opening", x: 0, y: 0, width: 1280, height: 720)
+        first.speakerNotes = "Opening remarks for the presenter."
+        var second = Layer(kind: .frame, name: "Closing", x: 0, y: 800, width: 1280, height: 720)
+        second.speakerNotes = "Closing remarks for the presenter."
+        let board = Artboard(layers: [first, second])
+        let player = PrototypePlayer()
+        player.present(board, frame: first.id, device: .bare, bars: false, slideshow: true, presenter: true)
+        defer { player.close() }
+        let windows = NSApp.windows.filter { $0.delegate === player }
+        let audience = try XCTUnwrap(windows.first { $0.title == "CreativeRoom Slides" })
+        let console = try XCTUnwrap(windows.first { $0.title == "Presenter Display" })
+        XCTAssertEqual(console.screen, speaker)
+        XCTAssertEqual(audience.screen, external)
+        XCTAssertEqual(audience.frame, external.frame)
+        XCTAssertFalse(audience.styleMask.contains(.titled))
+        func drawing(in view: NSView?) -> PrototypeSurface.Drawing? {
+            if let view = view as? PrototypeSurface.Drawing { return view }
+            return view?.subviews.lazy.compactMap { drawing(in: $0) }.first
+        }
+        func assertSlide(_ id: UUID) async throws {
+            try await Task.sleep(for: .milliseconds(150))
+            for window in [audience, console] {
+                window.contentView?.layoutSubtreeIfNeeded()
+                let surface = try XCTUnwrap(drawing(in: window.contentView))
+                XCTAssertEqual(surface.art.layers.first?.id, id)
+                XCTAssertEqual(surface.playMovies, window === audience)
+            }
+        }
+        func sendKey(_ code: UInt16, to window: NSWindow) throws {
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code))
+            NSApp.sendEvent(event)
+        }
+        try await assertSlide(first.id)
+        try sendKey(124, to: console)
+        try await assertSlide(second.id)
+        try sendKey(123, to: audience)
+        try await assertSlide(first.id)
+        player.configureWindows(on: [speaker])
+        XCTAssertFalse(console.isVisible)
+        XCTAssertFalse(audience.isVisible)
+        let single = try XCTUnwrap(NSApp.windows.first { $0.delegate === player })
+        XCTAssertTrue(single.styleMask.contains(.titled))
+        XCTAssertTrue(player.showsNotes)
+        XCTAssertEqual(player.frameID, first.id)
+        single.close()
+        XCTAssertFalse(player.presenting)
+    }
+
     @MainActor func testPrototypeDragCanCancelOrNavigateOnRelease() throws {
         try XCTSkipIf(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         var start = Layer(kind: .frame, name: "Start", x: 0, y: 0, width: 240, height: 160)
