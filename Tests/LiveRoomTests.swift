@@ -215,10 +215,15 @@ final class LiveRoomTests: XCTestCase {
         _ = commented.boards[0].saveComment(thread)
         reviewer.replace(with:commented)
         try await until("Review comment not shared") { docs.allSatisfy { $0.design == commented } }
-        XCTAssertTrue(thread.post("Including on mobile"))
+        let voice = try sampleVoiceNote()
+        XCTAssertTrue(thread.post("Including on mobile", voiceNote: voice))
         _ = commented.boards[0].saveComment(thread)
         reviewer.replace(with:commented)
         try await until("Reply not shared") { docs.allSatisfy { $0.design == commented } }
+        for doc in docs {
+            let received = try XCTUnwrap(doc.design.boards[0].comments?.first?.messages.last?.voiceNote)
+            XCTAssertEqual(try received.player().duration, voice.duration, accuracy: 0.01)
+        }
 
         var editA = a.design, editB = b.design
         editA.boards[0].layers[0].name = "Guest A"

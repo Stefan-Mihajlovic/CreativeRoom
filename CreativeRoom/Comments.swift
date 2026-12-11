@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 struct CommentMessage: Codable, Equatable, Identifiable {
@@ -9,6 +10,7 @@ struct CommentMessage: Codable, Equatable, Identifiable {
     var author = Self.localAuthorName
     var date = Date()
     var body: String
+    var voiceNote: VoiceNote?
 }
 
 enum CommentColor: String, Codable, CaseIterable {
@@ -65,10 +67,10 @@ struct CanvasThread: Codable, Equatable, Identifiable {
         guard let anchor, let rect = scene.byID[anchor]?.rect else { return point }
         return CGPoint(x:point.x+rect.minX,y:point.y+rect.minY)
     }
-    mutating func post(_ body: String) -> Bool {
+    mutating func post(_ body: String, voiceNote: VoiceNote? = nil) -> Bool {
         let text = body.trimmingCharacters(in:.whitespacesAndNewlines)
-        guard !text.isEmpty && !resolved else { return false }
-        messages.append(CommentMessage(body:text)); return true
+        guard !resolved, !text.isEmpty || voiceNote != nil, voiceNote?.isValid != false else { return false }
+        messages.append(CommentMessage(body: text, voiceNote: voiceNote)); return true
     }
 }
 
@@ -99,6 +101,7 @@ extension Artboard {
         guard let comments else { return true }
         return Set(comments.map(\.id)).count == comments.count && comments.allSatisfy { thread in
             !thread.messages.isEmpty && Set(thread.messages.map(\.id)).count == thread.messages.count &&
+            thread.messages.allSatisfy { $0.voiceNote?.isValid != false } &&
             thread.point.x.isFinite && thread.point.y.isFinite &&
             (thread.size.map { $0.width >= 0 && $0.height >= 0 } ?? true)
         }
@@ -120,7 +123,8 @@ final class OpenComment: ObservableObject {
 struct ThreadPanel: View {
     @ObservedObject var comment: OpenComment
     private var thread: CanvasThread { comment.thread }
-    let reply: (String) -> Bool
+    let reply: (String, VoiceNote?) -> Bool
+    @StateObject private var audio = CommentAudio()
     let setResolved: (Bool) -> Void
     let close: ()->Void
     @State private var draft = ""
@@ -143,23 +147,59 @@ struct ThreadPanel: View {
                             ForEach(thread.messages) { message in
                                 VStack(alignment:.leading,spacing:4) {
                                     HStack { Text(message.author).bold(); Spacer(); Text(message.date,style:.relative).foregroundStyle(.secondary) }.font(.caption)
-                                    Text(message.body).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
+                                    if !message.body.isEmpty {
+                                        Text(message.body).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
+                                    }
+                                    if let note = message.voiceNote {
+                                        VoiceNoteRow(note: note, id: message.id, audio: audio)
+                                    }
                                 }.id(message.id)
                             }
                         }
-                    }.frame(maxHeight:min(240,CGFloat(thread.messages.count)*75+40))
+                    }.frame(maxHeight:min(240,CGFloat(thread.messages.count)*105+40))
                      .onChange(of:thread.messages.count) { if let id = thread.messages.last?.id { reader.scrollTo(id,anchor:.bottom) } }
                 }
             }
             if !thread.resolved {
                 TextField(thread.messages.isEmpty ? "Leave a comment…" : "Reply…",text:$draft,axis:.vertical)
                     .textFieldStyle(.roundedBorder).lineLimit(2...6).focused($focused)
-                HStack { Spacer(); Button(thread.messages.isEmpty ? "Post comment" : "Reply") {
-                    if reply(draft) { draft = ""; focused = true }
-                }.keyboardShortcut(.return,modifiers:.command).buttonStyle(.borderedProminent)
-                    .disabled(draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty) }
+                if let note = audio.draft {
+                    VoiceNoteRow(note: note, id: audio.draftID, audio: audio)
+                }
+                HStack(spacing: 6) {
+                    if let input = audio.recorder {
+                        Button { audio.finish() } label: {
+                            Label("Stop", systemImage: "stop.circle.fill").foregroundStyle(.red)
+                        }.help("Stop and review recording")
+                        TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                            Text(VoiceNote.time(input.currentTime) + " / " + VoiceNote.time(VoiceNote.limit))
+                                .font(.caption.monospacedDigit())
+                        }
+                    } else if audio.requesting {
+                        ProgressView().controlSize(.small)
+                        Text("Microphone…").font(.caption)
+                    } else if audio.draft == nil {
+                        Button { audio.record() } label: {
+                            Label("Voice note", systemImage: "mic")
+                        }.help("Record a voice note (up to 3 minutes)")
+                    }
+                    Spacer(minLength: 0)
+                    Button(thread.messages.isEmpty ? "Post comment" : "Reply") {
+                        if reply(draft, audio.draft) {
+                            audio.discard()
+                            draft = ""
+                            focused = true
+                        }
+                    }.keyboardShortcut(.return, modifiers: .command).buttonStyle(.borderedProminent)
+                        .disabled(audio.busy || (audio.draft == nil && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+                }
             }
-        }.padding(14).frame(width:310).onAppear { focused = true }.onExitCommand(perform:close)
+            if let error = audio.error {
+                Text(error).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }.padding(14).frame(width: 330).onAppear { focused = true }.onExitCommand(perform: close)
+            .onChange(of: thread.resolved) { if thread.resolved { audio.discard() } }
+            .onDisappear { audio.discard(); audio.stopPlayback() }
     }
 }
 
@@ -183,7 +223,12 @@ struct CommentList: View {
                                 .overlay { if let number = marker.number { Text(String(number)).font(.caption2.bold()).foregroundStyle(.black).minimumScaleFactor(0.6) } }
                             Text(thread.messages.first?.author ?? "Comment").font(.caption.bold())
                         }
-                        Text(thread.messages.first?.body ?? "").lineLimit(3)
+                        if let text = thread.messages.first?.body, !text.isEmpty { Text(text).lineLimit(3) }
+                        if let note = thread.messages.first?.voiceNote {
+                            Label("Voice note · " + VoiceNote.time(note.duration), systemImage: "waveform").font(.callout)
+                        } else if thread.messages.contains(where: { $0.voiceNote != nil }) {
+                            Label("Voice reply", systemImage: "waveform").font(.caption)
+                        }
                         if thread.messages.count > 1 { Text("\(thread.messages.count-1) replies").font(.caption).foregroundStyle(.secondary) }
                     }.frame(maxWidth:.infinity,alignment:.leading).padding(7).contentShape(Rectangle())
                 }.buttonStyle(.plain)

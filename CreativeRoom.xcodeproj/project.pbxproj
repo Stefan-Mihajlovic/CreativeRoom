@@ -36,6 +36,7 @@
 		2590109FC1D1CC52576D4B48 /* DesignStyles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39EC9424468780C1235D5EA9 /* DesignStyles.swift */; };
 		25BE8F253850180CEF428B3F /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 1D7CF4F33E11911F1D6A5E10 /* Sparkle */; };
 		2AED675CDEDAF920F061A8AC /* ComponentProperties.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EE8A4790113D6AE50759E86 /* ComponentProperties.swift */; };
+		2B82FD95453DF008AB60B470 /* CommentAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07197B2FE0FB73004C161DA5 /* CommentAudio.swift */; };
 		2C71AEED5D0F75E5EC050FAC /* PrototypeState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 424470B5C78AD8EBA4759BB1 /* PrototypeState.swift */; };
 		3214D37DAB775EC119EE7D62 /* MockupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE1BC07CC92E22F75D796349 /* MockupTests.swift */; };
 		322FEFA400140278EFC0C930 /* SharedProjectsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F6F45DCAE0DF9D5DF10C5E4 /* SharedProjectsView.swift */; };
@@ -180,6 +181,7 @@
 		032BAA10B9EE830001CA2114 /* CanvasDocumentImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasDocumentImport.swift; sourceTree = "<group>"; };
 		05F808BE96C65392E1E94359 /* FigmaShapes.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = FigmaShapes.bin; sourceTree = "<group>"; };
 		063D6318E86FD8E3F905752E /* ImageBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageBackground.swift; sourceTree = "<group>"; };
+		07197B2FE0FB73004C161DA5 /* CommentAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommentAudio.swift; sourceTree = "<group>"; };
 		09DB0E17CADE3D1B3D178146 /* AssistantDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantDesign.swift; sourceTree = "<group>"; };
 		0B149E32455AB84C9FA5EECF /* VectorStudioTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VectorStudioTests.swift; sourceTree = "<group>"; };
 		0EB86A26023626300CC5DEB8 /* SVGExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SVGExport.swift; sourceTree = "<group>"; };
@@ -389,6 +391,7 @@
 				6BB732866BA1DD4E87141BA3 /* ClaudeDesignClient.swift */,
 				4963BF6343D48D12923A9163 /* CodexDesignClient.swift */,
 				52800EF4B53F5A389D89F6DD /* CommandKeys.swift */,
+				07197B2FE0FB73004C161DA5 /* CommentAudio.swift */,
 				CCDD3F102FFD44C57D3AFA88 /* Comments.swift */,
 				3EE8A4790113D6AE50759E86 /* ComponentProperties.swift */,
 				7D7F7D419FE1B3D0AA79E291 /* Components.swift */,
@@ -820,6 +823,7 @@
 				81E748D318E977120E8310F5 /* ClaudeDesignClient.swift in Sources */,
 				BF62109EDAAAF83E6363F09C /* CodexDesignClient.swift in Sources */,
 				65D4CD22BD3F1C381AD42373 /* CommandKeys.swift in Sources */,
+				2B82FD95453DF008AB60B470 /* CommentAudio.swift in Sources */,
 				35564E1E1CC202E30BAAA22B /* Comments.swift in Sources */,
 				2AED675CDEDAF920F061A8AC /* ComponentProperties.swift in Sources */,
 				73298E0787BD5DC0D665CEA2 /* Components.swift in Sources */,
@@ -1074,7 +1078,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 126;
+				CURRENT_PROJECT_VERSION = 127;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = CreativeRoom/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1109,7 +1113,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 126;
+				CURRENT_PROJECT_VERSION = 127;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = CreativeRoom/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (

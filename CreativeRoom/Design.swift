@@ -511,7 +511,7 @@ struct Design: FileDocument, Codable, Equatable {
     }
 
     var hasReadableStructure: Bool {
-        (1...22).contains(version) && validVariableLibrary && !boards.isEmpty && Set(boards.map(\.id)).count == boards.count &&
+        (1...23).contains(version) && validVariableLibrary && !boards.isEmpty && Set(boards.map(\.id)).count == boards.count &&
         boards.allSatisfy { board in
             (1...8192).contains(board.width) && (1...8192).contains(board.height) && Artboard.validLayers(board.layers) && board.validComments && (board.guides ?? []).allSatisfy { $0.position.isFinite }
         }
@@ -574,6 +574,10 @@ struct Design: FileDocument, Codable, Equatable {
                 layer.prototypeInteractions?.contains { [.setVariable,.conditional,.setMode,.openLink,.scrollTo,.changeTo].contains($0.action) } == true
             } }) { saved.version = 21 }
         if boards.contains(where: { $0.layers.contains { $0.speakerNotes != nil || $0.isSlideNumber == true } }) { saved.version = 22 }
+        // Older builds would silently drop voice attachments on the next save.
+        if boards.contains(where: { $0.comments?.contains { $0.messages.contains { $0.voiceNote != nil } } == true }) {
+            saved.version = 23
+        }
         saved.version = max(version,saved.version)
         return try encoder.encode(saved)
     }

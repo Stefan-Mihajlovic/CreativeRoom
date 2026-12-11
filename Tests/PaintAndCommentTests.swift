@@ -1,7 +1,66 @@
+import AVFoundation
 import XCTest
 @testable import CreativeRoom
 
+// Use the same AAC settings as the microphone without requesting access to a device.
+func sampleVoiceNote() throws -> VoiceNote {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
+    defer { try? FileManager.default.removeItem(at: url) }
+    let file = try AVAudioFile(forWriting: url, settings: VoiceNote.settings)
+    let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 12_000))
+    buffer.frameLength = buffer.frameCapacity
+    let channel = try XCTUnwrap(buffer.floatChannelData?[0])
+    for i in 0..<Int(buffer.frameLength) { channel[i] = 0.1 * sin(Float(i) * 0.1) }
+    try file.write(from: buffer)
+    file.close()
+    let audio = try Data(contentsOf: url)
+    return try VoiceNote(audio: audio, duration: AVAudioPlayer(data: audio).duration)
+}
+
 final class PaintAndCommentTests:XCTestCase {
+    func testVoiceOnlyCommentAndCaptionSurviveSaveAndLiveSnapshot() throws {
+        var design = Design()
+        var thread = CanvasThread(at: .zero, scene: design.boards[0].scene)
+        let note = try sampleVoiceNote()
+        XCTAssertTrue(thread.post("  ", voiceNote: note))
+        XCTAssertTrue(thread.post("  More context  ", voiceNote: note))
+        XCTAssertTrue(thread.post("Thank you"))
+        thread.resolved = true
+        XCTAssertFalse(thread.post("", voiceNote: note))
+        _ = design.boards[0].saveComment(thread)
+        let saved = try Design.decode(design.encoded())
+        XCTAssertEqual(saved.version, 23)
+        let joined = try LiveValue.tree(saved).design()
+        let messages = try XCTUnwrap(joined.boards[0].comments?.first?.messages)
+        XCTAssertEqual(messages.map(\.body), ["", "More context", "Thank you"])
+        XCTAssertNil(messages[2].voiceNote)
+        for message in messages.prefix(2) {
+            let received = try XCTUnwrap(message.voiceNote)
+            XCTAssertEqual(received.audio, note.audio)
+            XCTAssertEqual(try received.player().duration, 0.5, accuracy: 0.1)
+        }
+    }
+
+    func testVoiceNoteBoundsAndLegacyComments() throws {
+        var design = Design()
+        var thread = CanvasThread(at: .zero, scene: design.boards[0].scene)
+        XCTAssertFalse(thread.post(" "))
+        XCTAssertTrue(thread.post("Plain text"))
+        _ = design.boards[0].saveComment(thread)
+        let data = try design.encoded()
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("voiceNote"))
+        XCTAssertEqual(try Design.decode(data).version, 7)
+        for invalid in [VoiceNote(audio: Data(), duration: 1),
+                        VoiceNote(audio: Data([1]), duration: .infinity),
+                        VoiceNote(audio: Data([1]), duration: -1),
+                        VoiceNote(audio: Data([1]), duration: 200),
+                        VoiceNote(audio: Data(count: 2_097_153), duration: 100)] {
+            XCTAssertFalse(thread.post("Caption", voiceNote: invalid))
+            design.boards[0].comments?[0].messages[0].voiceNote = invalid
+            XCTAssertFalse(design.hasReadableStructure)
+        }
+    }
+
     func testInspectorSelectionCacheFollowsReorderAndInheritedLocks() {
         let frame = Layer(kind: .frame, name: "Frame", x: 0, y: 0, width: 100, height: 100)
         let child = Layer(kind: .rectangle, name: "Nested", x: 0, y: 0, width: 10, height: 10, parentID: frame.id)

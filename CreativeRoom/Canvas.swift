@@ -1649,8 +1649,8 @@ final class DrawingView: NSView {
         pop.behavior = .transient
         let comment = OpenComment(thread)
         openComment = comment
-        let panel = ThreadPanel(comment: comment, reply: { [weak self] text in
-            self?.editComment(comment, on: page) { $0.post(text) } ?? false
+        let panel = ThreadPanel(comment: comment, reply: { [weak self] text, note in
+            self?.editComment(comment, on: page) { $0.post(text, voiceNote: note) } ?? false
         }, setResolved: { [weak self] resolved in
             _ = self?.editComment(comment, on: page) { $0.resolved = resolved; return true }
         }, close: { [weak pop] in pop?.close() })

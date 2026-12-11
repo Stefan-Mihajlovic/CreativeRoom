@@ -10,6 +10,7 @@
 <key>LSMinimumSystemVersion</key><string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 <key>SUFeedURL</key><string>https://github.com/Stefan-Mihajlovic/CreativeRoom/releases/latest/download/appcast.xml</string>
 <key>SUPublicEDKey</key><string>hTUxPlrbetXpolxk3Ew+EaPXDFK70PIt7RBNCEO6qVk=</string>
+<key>NSMicrophoneUsageDescription</key><string>CreativeRoom uses your microphone when you record a voice note for a comment.</string>
 <key>NSAppleEventsUsageDescription</key><string>CreativeRoom uses Microsoft Word to preserve page breaks, tables and text when importing a Word document.</string>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 <key>LSMultipleInstancesProhibited</key><true/>
