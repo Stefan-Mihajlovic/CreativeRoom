@@ -4,9 +4,7 @@ import SwiftUI
 
 final class CanvasPerformanceTests: XCTestCase {
     static var enabled: Bool { ProcessInfo.processInfo.environment["ROOM_PERF"] == "1" }
-    /// A 6K imported/photo fill at typical fit-to-window zoom, with real canvas drawing.
-    @MainActor func testSixKImageDrawingTrace() throws {
-        guard Self.enabled else { throw XCTSkip("Opt-in large-image benchmark") }
+    private func sixKImage() throws -> Data {
         let url = URL(fileURLWithPath:"/tmp/CR-six-k-perf.png")
         if !FileManager.default.fileExists(atPath:url.path) {
             var page = Artboard(name:"6K photo",width:6144,height:4608,background:"202023",layers:[])
@@ -17,7 +15,13 @@ final class CanvasPerformanceTests: XCTestCase {
             page.layers = [layer]
             try BoardRenderer.png(page).write(to:url)
         }
-        let data = try Data(contentsOf:url)
+        return try Data(contentsOf: url)
+    }
+
+    /// A 6K imported/photo fill at typical fit-to-window zoom, with real canvas drawing.
+    @MainActor func testSixKImageDrawingTrace() throws {
+        guard Self.enabled else { throw XCTSkip("Opt-in large-image benchmark") }
+        let data = try sixKImage()
         let canvas = DrawingView(frame:CGRect(x:0,y:0,width:1000,height:750))
         canvas.needsFit = false; canvas.scale = 0.15
         var layer = Layer(kind:.image,name:"6K image",x:-3072,y:-2304,width:6144,height:4608)
@@ -92,6 +96,7 @@ final class CanvasPerformanceTests: XCTestCase {
         XCTAssertFalse(update(1))
         try await awaitSurface(1)
         XCTAssertTrue(gpu.preparedOffMainThread)
+        XCTAssertTrue(try XCTUnwrap(gpu.current).draws.allSatisfy { $0.mask == nil })
         XCTAssertGreaterThanOrEqual(try XCTUnwrap(gpu.current).density, 4)
         let image = try XCTUnwrap(gpu.readback(size: CGSize(width: 200, height: 200), origin: .zero, scale: 2))
         let bitmap = NSBitmapImageRep(cgImage: image)
@@ -120,7 +125,7 @@ final class CanvasPerformanceTests: XCTestCase {
 
     @MainActor func testGPUCanvasCameraTrace() async throws {
         guard Self.enabled else { throw XCTSkip("Opt-in GPU canvas benchmark") }
-        let data = try Data(contentsOf: URL(fileURLWithPath: "/tmp/CR-six-k-perf.png"))
+        let data = try sixKImage()
         let canvas = DrawingView(frame: CGRect(x: 0, y: 0, width: 1000, height: 750))
         canvas.needsFit = false; canvas.scale = 0.15; canvas.wantsLayer = true
         var layer = Layer(kind: .image, name: "6K", x: -3072, y: -2304, width: 6144, height: 4608)
@@ -282,6 +287,38 @@ final class CanvasPerformanceTests: XCTestCase {
         XCTAssertGreaterThan(changed.blueComponent,changed.redComponent+0.4)
     }
     /// Opt-in: measures synchronous canvas drawing (not display/compositor FPS).
+    @MainActor func testLargePageHitRegionsRespectPaintOrderZoomAndEdits() throws {
+        let canvas = DrawingView(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
+        let window = NSWindow(contentRect: canvas.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = canvas
+        canvas.needsFit = false
+        let bottom = Layer(kind: .rectangle, name: "Bottom", x: 0, y: 0, width: 80, height: 80)
+        let top = Layer(kind: .ellipse, name: "Top", x: 0, y: 0, width: 80, height: 80)
+        let distant = (0..<200).map { i in
+            Layer(kind: .rectangle, name: "Tile", x: 1000 + Double(i), y: 0, width: 20, height: 20)
+        }
+        canvas.board.layers = [bottom, top] + distant
+        var hovered: UUID?
+        canvas.hoverChanged = { hovered = $0 }
+        func move(_ x: CGFloat, _ y: CGFloat) throws {
+            let point = canvas.convert(CGPoint(x: 300 + x * canvas.scale, y: 190 + y * canvas.scale), to: nil)
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [],
+                timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 0, pressure: 0))
+            canvas.mouseMoved(with: event)
+        }
+        try move(40, 40)
+        XCTAssertEqual(hovered, top.id)
+        canvas.scale = 2
+        try move(3, 3)
+        XCTAssertEqual(hovered, bottom.id)
+        canvas.board.layers = distant + [bottom, top]
+        try move(40, 40)
+        XCTAssertEqual(hovered, top.id)
+        canvas.board.layers[201].x = 120
+        try move(40, 40)
+        XCTAssertEqual(hovered, bottom.id)
+    }
+
     @MainActor func testCanvasDrawingTrace() throws {
         guard Self.enabled else {
             throw XCTSkip("Opt-in canvas drawing benchmark")

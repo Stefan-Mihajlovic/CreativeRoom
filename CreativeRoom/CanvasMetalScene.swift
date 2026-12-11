@@ -7,13 +7,12 @@ import CoreText
 /// Effect groups keep an isolated raster fallback so unsupported effects stay exact.
 struct CanvasMetalScene {
     struct Draw {
-        let mask: MTLBuffer
+        let mask: MTLBuffer?
         let count: Int
         let cover: MTLBuffer
         let bounds: CGRect
         let paint: MTLBuffer
         let texture: MTLTexture?
-        let evenOdd: Bool
     }
     let revision: UInt64
     let density: CGFloat
@@ -59,6 +58,7 @@ struct CanvasMetalScene {
             for data in images {
                 queue.addOperation { [self] in
                     guard !cancelled(), let limit = imageLimit(data) else { return }
+                    guard CanvasMetalTextures.cache.object(forKey: textureKey(data, limit)) == nil else { return }
                     _ = ImageRasterCache.image(data, pixels: limit)
                 }
             }
@@ -94,18 +94,27 @@ struct CanvasMetalScene {
             func paint(_ path: CGPath, _ fill: LayerPaint, _ rect: CGRect) {
                 append(path, transform: item.toPage, clip: clip, paint: fill, rect: rect, alpha: layer.opacity)
             }
+            func outline() -> CGPath {
+                if (layer.kind == .rectangle || layer.kind == .image || layer.kind == .frame),
+                   !layer.hasRoundedCorners, layer.booleanOperation == nil {
+                    return CGPath(rect: layer.rect, transform: nil)
+                }
+                return layer.path().cgPath
+            }
             if layer.kind == .text {
                 if layer.hasVisibleFill {
-                    for (path, fill) in textParts! { paint(path, fill, layer.rect.union(layer.textInkBounds)) }
+                    let bounds = layer.rect.union(layer.textInkBounds)
+                    for (path, fill) in textParts! { paint(path, fill, bounds) }
                 }
             } else if layer.kind == .image, layer.paint == nil, layer.noFill != true, let data = layer.imageData {
-                paint(layer.path().cgPath, LayerPaint(image: data, stretch: true), layer.rect)
+                paint(outline(), LayerPaint(image: data, stretch: true), layer.rect)
             } else if let regions = layer.vectorFillPaths {
                 for (fill, path) in regions {
                     for fill in fill.map({ [$0] }) ?? fills { paint(path.cgPath, fill, layer.rect) }
                 }
             } else if layer.hasClosedOutline {
-                for fill in fills { paint(layer.path().cgPath, fill, layer.rect) }
+                let path = outline()
+                for fill in fills { paint(path, fill, layer.rect) }
             }
             // Drawing order matches BoardRenderer: frame body, children, strokes.
             for child in children where layer.kind == .frame { visit(child) }
@@ -192,10 +201,13 @@ struct CanvasMetalScene {
             let ratio = min(1, sqrt(CGFloat(imageAllowance) * 0.75 / (size.width * size.height * 4)), 16384 / max(size.width, size.height))
             return ratio < 1 ? pow(2, floor(log2(max(size.width, size.height) * ratio))) : max(size.width, size.height)
         }
+        func textureKey(_ data: Data, _ limit: CGFloat) -> NSArray {
+            [data as NSData, NSNumber(value: Double(limit)), NSNumber(value: device.registryID)] as NSArray
+        }
         func imageTexture(_ data: Data) -> MTLTexture? {
             if let image = imageTextures[data] { return image }
             guard let limit = imageLimit(data) else { return nil }
-            let key = [data as NSData, NSNumber(value: Double(limit)), NSNumber(value: device.registryID)] as NSArray
+            let key = textureKey(data, limit)
             if let cached = CanvasMetalTextures.cache.object(forKey: key) {
                 imageTextures[data] = cached.texture
                 bytes += cached.texture.width * cached.texture.height * 4 * 4 / 3
@@ -212,7 +224,10 @@ struct CanvasMetalScene {
             guard !cancelled(), !rect.isEmpty, paint.hidden != true else { return }
             var transform = transform
             guard var path = original.copy(using: &transform) else { failed = true; return }
-            if let clip { path = path.intersection(clip) }
+            if let clip {
+                var rect = CGRect.zero
+                if !clip.isRect(&rect) || !rect.contains(path.boundingBox) { path = path.intersection(clip) }
+            }
             let bounds = path.boundingBoxOfPath
             guard !path.isEmpty, !bounds.isEmpty, bounds.width.isFinite, bounds.height.isFinite else { return }
             var texture = suppliedTexture, paintRect = rect
@@ -246,19 +261,24 @@ struct CanvasMetalScene {
             // Tessellate curves once to < 0.12 physical pixels at the editor's
             // maximum 1200% zoom on a 2x display. Winding is evaluated by Metal.
             var triangles: [SIMD4<Float>] = [], first: CGPoint?, previous: CGPoint?
-            path.flattened(threshold: 0.004).applyWithBlock { pointer in
-                let element = pointer.pointee
-                switch element.type {
-                case .moveToPoint: first = element.points[0]; previous = first
-                case .addLineToPoint:
-                    let p = element.points[0]
-                    if let a = first, let b = previous, a != b { triangles += [vertex(a), vertex(b), vertex(p)] }
-                    previous = p
-                case .closeSubpath: first = nil; previous = nil
-                default: break
+            // For an axis-aligned rectangle the cover quad is already the
+            // complete shape. No tessellation, extra buffer or stencil pass.
+            var rectBounds = CGRect.zero
+            if !path.isRect(&rectBounds) {
+                path.flattened(threshold: 0.004).applyWithBlock { pointer in
+                    let element = pointer.pointee
+                    switch element.type {
+                    case .moveToPoint: first = element.points[0]; previous = first
+                    case .addLineToPoint:
+                        let p = element.points[0]
+                        if let a = first, let b = previous, a != b { triangles += [vertex(a), vertex(b), vertex(p)] }
+                        previous = p
+                    case .closeSubpath: first = nil; previous = nil
+                    default: break
+                    }
                 }
+                guard !triangles.isEmpty else { return }
             }
-            guard !triangles.isEmpty else { return }
             let a = CGPoint(x: bounds.minX, y: bounds.minY), b = CGPoint(x: bounds.minX, y: bounds.maxY)
             let c = CGPoint(x: bounds.maxX, y: bounds.minY), d = CGPoint(x: bounds.maxX, y: bounds.maxY)
             let cover = [a,b,c,c,b,d].map(vertex)
@@ -267,19 +287,28 @@ struct CanvasMetalScene {
                 SIMD4(kind, Float(alpha * (paint.opacity ?? 1)), Float(stops.count), Float(paint.radialAspect ?? 1)),
                 SIMD4(Float(paint.centerX), Float(paint.centerY), Float(paint.length), Float(paint.angle * .pi / 180))
             ]
-            for index in 0..<12 {
-                let stop = stops[min(index, stops.count - 1)]
-                let color = stop.color.usingColorSpace(.sRGB)!
-                uniforms.append(SIMD4(Float(color.redComponent), Float(color.greenComponent), Float(color.blueComponent), Float(color.alphaComponent)))
+            // The fragment shader reads a single color for flat fills and
+            // no stops for textures. Only gradients need the full stop table.
+            if kind < 5 {
+                let count = kind == 0 ? 1 : stops.count
+                for stop in stops.prefix(count) {
+                    let color = stop.color.usingColorSpace(.sRGB)!
+                    uniforms.append(SIMD4(Float(color.redComponent), Float(color.greenComponent), Float(color.blueComponent), Float(color.alphaComponent)))
+                }
+                if kind != 0 {
+                    while uniforms.count < 14 { uniforms.append(.zero) }
+                    for stop in stops { uniforms.append(SIMD4(Float(stop.position), 0, 0, 0)) }
+                }
             }
-            for index in 0..<12 { uniforms.append(SIMD4(Float(stops[min(index, stops.count - 1)].position), 0, 0, 0)) }
             func buffer(_ values: [SIMD4<Float>]) -> MTLBuffer? {
                 device.makeBuffer(bytes: values, length: values.count * MemoryLayout<SIMD4<Float>>.stride, options: .storageModeShared)
             }
-            guard let vertices = buffer(triangles), let quad = buffer(cover), let parameters = buffer(uniforms) else { failed = true; return }
-            bytes += vertices.length + quad.length + parameters.length
+            let vertices = triangles.isEmpty ? nil : buffer(triangles)
+            guard triangles.isEmpty || vertices != nil, let quad = buffer(cover),
+                  let parameters = buffer(uniforms) else { failed = true; return }
+            bytes += (vertices?.length ?? 0) + quad.length + parameters.length
             draws.append(Draw(mask: vertices, count: triangles.count, cover: quad, bounds: bounds,
-                              paint: parameters, texture: texture, evenOdd: false))
+                              paint: parameters, texture: texture))
             if !raster { vectors += 1 }
         }
         func raster(_ roots: [Layer], transform: CGAffineTransform, clip: CGPath?) {
@@ -358,10 +387,13 @@ final class CanvasMetalPainter {
         encoder.setCullMode(.none); encoder.setStencilReferenceValue(0)
         let visible = CGRect(x: -origin.x / scale, y: -origin.y / scale, width: size.width / scale, height: size.height / scale)
         for draw in scene.draws where draw.bounds.intersects(visible) {
-            encoder.setRenderPipelineState(maskPipeline); encoder.setDepthStencilState(winding)
-            encoder.setVertexBuffer(draw.mask, offset: 0, index: 0)
-            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: draw.count)
-            encoder.setRenderPipelineState(paintPipeline); encoder.setDepthStencilState(covering)
+            if let mask = draw.mask {
+                encoder.setRenderPipelineState(maskPipeline); encoder.setDepthStencilState(winding)
+                encoder.setVertexBuffer(mask, offset: 0, index: 0)
+                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: draw.count)
+            }
+            encoder.setRenderPipelineState(paintPipeline)
+            encoder.setDepthStencilState(draw.mask == nil ? nil : covering)
             encoder.setVertexBuffer(draw.cover, offset: 0, index: 0)
             encoder.setFragmentBuffer(draw.paint, offset: 0, index: 0)
             encoder.setFragmentTexture(draw.texture, index: 0)

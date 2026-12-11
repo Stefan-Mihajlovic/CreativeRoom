@@ -155,9 +155,9 @@ enum EffectRenderer {
     private static let context = StudioImageRenderer.context
     private static let space = CGColorSpace(name: CGColorSpace.sRGB)!
 
-    static func visualBounds(_ layer: Layer, children: [UUID?: [Layer]], exact: Bool = false, rotated: Bool = true) -> CGRect {
+    static func visualBounds(_ layer: Layer, children: [UUID?: [Layer]], exact: Bool = false, rotated: Bool = true, textInk: CGRect? = nil) -> CGRect {
         var rect = layer.kind == .arrow ? layer.rect.union(layer.path().bounds) : layer.rect
-        if layer.kind == .text { rect = rect.union(layer.textInkBounds) }
+        if layer.kind == .text { rect = rect.union(textInk ?? layer.textInkBounds) }
         if exact, let strokes = layer.strokes {
             for s in strokes where s.visible && s.maxWidth > 0 { rect = rect.union(layer.strokeOutline(s).boundingBoxOfPath) }
         }

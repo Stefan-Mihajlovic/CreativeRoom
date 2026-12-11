@@ -72,6 +72,8 @@ private extension Layer {
 
 struct PageScene {
     let hasPlayingVideo: Bool
+    let hasLiveShader: Bool
+    let titledFrames: [PlacedLayer]
     let children: [UUID?: [Layer]]
     let ordered: [PlacedLayer]
     let byID: [UUID: PlacedLayer]
@@ -105,8 +107,14 @@ struct PageScene {
         }
         visit(nil, .identity, .infinite, [], true, false, 0)
         hasPlayingVideo = entries.contains { $0.visible && $0.layer.kind == .video && $0.layer.videoPlaying == true }
+        hasLiveShader = page.layers.contains { $0.effects?.contains { $0.enabled && $0.kind == .shader } == true }
         ordered = entries
-        byID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
+        let lookup = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
+        byID = lookup
+        titledFrames = entries.filter { item in
+            item.visible && item.layer.kind == .frame &&
+            (item.depth == 0 || item.layer.parentID.flatMap { lookup[$0]?.layer.isSection } == true)
+        }
     }
 
     func ancestors(of id: UUID) -> [UUID] {
@@ -540,9 +548,10 @@ extension Artboard {
     }
 
     static func validLayers(_ layers: [Layer]) -> Bool {
-        let ids = Set(layers.map(\.id))
-        guard ids.count == layers.count else { return false }
-        let lookup = Dictionary(uniqueKeysWithValues: layers.map { ($0.id,$0) })
+        var lookup = [UUID: Int](minimumCapacity: layers.count)
+        for i in layers.indices {
+            guard lookup.updateValue(i, forKey: layers[i].id) == nil else { return false }
+        }
         for layer in layers {
             guard [layer.x,layer.y,layer.width,layer.height,layer.fontSize,layer.strokeWidth].allSatisfy(\.isFinite),
                   (layer.textRuns ?? []).allSatisfy({ $0.valid && $0.location + $0.length <= layer.text.utf16.count }),
@@ -567,11 +576,12 @@ extension Artboard {
                 abs($0.spread) <= 50 && (0...1).contains($0.opacity) && (0...1).contains($0.tintOpacity ?? 0.22) && (0.2...20).contains($0.scale) &&
                 (0.2...20).contains($0.scaleY ?? $0.scale) && (0...1).contains($0.noiseDensity ?? 1) && (0...1).contains($0.secondOpacity ?? $0.opacity)
             }) { return false }
+            guard layer.parentID != nil else { continue }
             var ancestor = layer.parentID
             var seen = Set([layer.id])
             while let id = ancestor {
-                guard seen.count <= 128, seen.insert(id).inserted, let parent = lookup[id], parent.kind == .frame else { return false }
-                ancestor = parent.parentID
+                guard seen.count <= 128, seen.insert(id).inserted, let parent = lookup[id], layers[parent].kind == .frame else { return false }
+                ancestor = layers[parent].parentID
             }
         }
         return true

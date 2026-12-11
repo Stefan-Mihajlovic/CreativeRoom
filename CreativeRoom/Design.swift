@@ -623,6 +623,36 @@ struct GlyphLayout {
     }
 }
 
+// View-local TextKit objects. Never share them with background Metal preparation
+// or export jobs. Reuse the same metrics for clipping and drawing during gestures.
+final class CanvasTextCache {
+    final class Entry {
+        let layer: Layer
+        let rect: CGRect
+        let text: NSAttributedString
+        let tight: GlyphLayout?
+        let ink: CGRect
+
+        init(_ layer: Layer) {
+            self.layer = layer
+            rect = layer.textDrawingRect
+            text = layer.attributedText
+            tight = layer.resolvedLineHeight > 0 ? GlyphLayout(text, width: rect.width) : nil
+            ink = tight?.bounds(at: rect.origin) ?? rect
+        }
+    }
+    private let entries = NSCache<NSUUID, Entry>()
+    init() { entries.countLimit = 1024; entries.totalCostLimit = 2_000_000 }
+    func clear() { entries.removeAllObjects() }
+    func layout(_ layer: Layer) -> Entry {
+        let key = layer.id as NSUUID
+        if let entry = entries.object(forKey: key), entry.layer == layer { return entry }
+        let entry = Entry(layer)
+        entries.setObject(entry, forKey: key, cost: entry.text.length)
+        return entry
+    }
+}
+
 enum Tool: String, CaseIterable {
     case select, direct, scale, hand, frame, section, rectangle, ellipse, line, arrow, polygon, star, pen, text, pencil, comment
     var symbol: String {
@@ -677,7 +707,7 @@ enum BoardRenderer {
         NSGraphicsContext.restoreGraphicsState()
     }
 
-    static func drawLayers(_ layers: [Layer], excluding editingID: UUID? = nil, background: String? = nil, children existing: [UUID?:[Layer]]? = nil, effectsCache: CanvasEffectCache? = nil, forPDF: Bool = false, video: ((Layer) -> NSImage?)? = nil) {
+    static func drawLayers(_ layers: [Layer], excluding editingID: UUID? = nil, background: String? = nil, children existing: [UUID?:[Layer]]? = nil, effectsCache: CanvasEffectCache? = nil, textCache: CanvasTextCache? = nil, forPDF: Bool = false, video: ((Layer) -> NSImage?)? = nil) {
         let children = existing ?? Dictionary(grouping: resolvedBooleanLayers(layers), by: \.parentID)
 
         func fill(_ layer: Layer, in cg: CGContext) {
@@ -697,12 +727,15 @@ enum BoardRenderer {
             cg.restoreGState()
         }
         func drawList(_ list: [Layer], through count: Int, omittingGlass: Bool = false, backdrop: (Bool) -> Void) {
+            guard count > 0, let cg = NSGraphicsContext.current?.cgContext else { return }
+            let clip = cg.boundingBoxOfClipPath
             for index in 0..<count {
                 let layer = list[index]
-                guard layer.visible, layer.id != editingID, let cg = NSGraphicsContext.current?.cgContext else { continue }
-                let bounds = EffectRenderer.visualBounds(layer, children: children, rotated: false)
+                guard layer.visible, layer.id != editingID else { continue }
+                let layout = layer.kind == .text ? textCache?.layout(layer) : nil
+                let bounds = EffectRenderer.visualBounds(layer, children: children, rotated: false, textInk: layout?.ink)
                 let turn = layer.turn
-                guard bounds.applying(turn).intersects(cg.boundingBoxOfClipPath) else { continue }
+                guard (layer.hasTransform ? bounds.applying(turn) : bounds).intersects(clip) else { continue }
                 func behind(omittingGlass: Bool) {
                     guard let target = NSGraphicsContext.current?.cgContext else { return }
                     target.saveGState(); defer { target.restoreGState() }
@@ -763,7 +796,11 @@ enum BoardRenderer {
                         if layer.hasRoundedCorners { layer.path().addClip() }
                         image.draw(in: layer.rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
                     } else if layer.kind == .text {
-                        drawText(layer, in: gc, forPDF: forPDF)
+                        drawText(layer, in: gc, forPDF: forPDF, layout: layout)
+                    } else if (layer.kind == .rectangle || layer.kind == .image), !layer.hasRoundedCorners,
+                              layer.strokeWidth == 0, layer.contours == nil {
+                        // All paints already fill or clip to the target rectangle.
+                        fill(layer, in: gc)
                     } else {
                         let path = layer.path()
                         if let regions = layer.vectorFillPaths {
@@ -834,16 +871,16 @@ enum BoardRenderer {
         }
     }
 
-    private static func drawText(_ layer: Layer, in context: CGContext, forPDF: Bool) {
+    private static func drawText(_ layer: Layer, in context: CGContext, forPDF: Bool, layout: CanvasTextCache.Entry?) {
         guard layer.hasVisibleFill else { return }
-        let rect = layer.textDrawingRect
+        let rect = layout?.rect ?? layer.textDrawingRect
         let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
-        let tightLayout = layer.resolvedLineHeight > 0 ? GlyphLayout(layer.attributedText, width: rect.width) : nil
-        let inkBounds = tightLayout?.bounds(at: rect.origin) ?? rect
+        let tightLayout = layout?.tight ?? (layer.resolvedLineHeight > 0 ? GlyphLayout(layer.attributedText, width: rect.width) : nil)
+        let inkBounds = layout?.ink ?? tightLayout?.bounds(at: rect.origin) ?? rect
         if tightLayout == nil { context.clip(to: rect) }
         func drawGlyphs() {
             if let tightLayout { tightLayout.draw(at: rect.origin) }
-            else { layer.attributedText.draw(with: rect, options: options) }
+            else { (layout?.text ?? layer.attributedText).draw(with: rect, options: options) }
         }
         guard layer.paint != nil, layer.textRuns == nil else {
             drawGlyphs()

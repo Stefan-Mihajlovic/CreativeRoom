@@ -2,6 +2,110 @@ import XCTest
 @testable import CreativeRoom
 
 final class LiveRoomTests: XCTestCase {
+
+    @MainActor func testPeerEditingTrace() async throws {
+        guard CanvasPerformanceTests.enabled else { throw XCTSkip("Opt-in peer benchmark") }
+        let host = RoomDocument(), guest = RoomDocument()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let suite = UUID().uuidString, prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer {
+            guest.room.stop(); host.room.stop()
+            prefs.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        for doc in [host, guest] {
+            doc.room.connections = SharedRoomLibrary(directory: directory.appendingPathComponent(doc.session.uuidString))
+            doc.room.profile = StudioProfile(defaults: prefs, system: StudioIdentity(name: "Test", username: "test", photo: nil))
+        }
+        func waitFor(_ condition: () -> Bool) async throws {
+            let end = CACurrentMediaTime() + 25
+            while !condition() {
+                guard CACurrentMediaTime() < end else { throw CocoaError(.coderInvalidValue) }
+                try await Task.sleep(for: .microseconds(200))
+            }
+        }
+        var initial = Design()
+        initial.boards[0].layers = (0..<480).map { i in
+            Layer(kind: .rectangle, name: "Item \(i)", x: Double(i), y: 0, width: 40, height: 30)
+        }
+        host.loadTemplate(initial); host.room.start()
+        try await waitFor { host.room.invite != nil }
+        guest.room.start(invitation: try XCTUnwrap(host.room.invite.flatMap(RoomInvitation.init)))
+        try await waitFor { guest.design == initial }
+        for mode in ["move", "resize", "style"] {
+            var times = [Double]()
+            for i in 1...32 {
+                var next = guest.design
+                switch mode {
+                case "move": next.boards[0].layers[479].y = Double(i)
+                case "resize": next.boards[0].layers[479].width = 40 + Double(i)
+                default: next.boards[0].layers[479].opacity = Double(i) / 40
+                }
+                let start = CACurrentMediaTime()
+                guest.replace(with: next)
+                try await waitFor { host.design.boards[0].layers[479] == next.boards[0].layers[479] }
+                times.append((CACurrentMediaTime() - start) * 1000)
+            }
+            let warm = times.dropFirst(2).sorted()
+            print("PEER_TRACE \(mode) median=\(warm[15]) p95=\(warm[28]) ms")
+            XCTAssertEqual(host.design, guest.design)
+        }
+    }
+
+    func testQueuedMotionRetainsDraftAndFinalPosition() throws {
+        let page = UUID(), id = UUID()
+        var draft = RoomDraft()
+        draft.updates = [.pose(id, CGRect(x: 25, y: 35, width: 50, height: 60), nil)]
+        let waiting = PeerProcess.PendingCursor(RoomPointer(page: page, point: .zero, draft: draft))
+        let last = CGPoint(x: 50, y: 80)
+        XCTAssertTrue(waiting.replace(with: RoomPointer(page: page, point: last, selection: [id])))
+        XCTAssertFalse(waiting.replace(with: RoomPointer(page: UUID(), point: nil)))
+        let sample = try XCTUnwrap(waiting.take())
+        XCTAssertEqual(sample.point, last)
+        XCTAssertEqual(sample.selection, [id])
+        XCTAssertEqual(sample.draft?.updates.count, 1)
+        XCTAssertFalse(waiting.replace(with: sample))
+        let clearing = PeerProcess.PendingCursor(sample)
+        XCTAssertTrue(clearing.replace(with: RoomPointer(page: page, point: nil, draft: RoomDraft())))
+        XCTAssertTrue(clearing.take()?.draft?.updates.isEmpty == true)
+    }
+
+    func testBatchedGeometryAndLayerDiffMatchSnapshot() throws {
+        var original = Design()
+        original.boards[0].layers = (0..<24).map { i in
+            Layer(kind: .rectangle, name: "Layer", x: Double(i), y: 10, width: 50, height: 25, rotation: 15)
+        }
+        let base = try LiveValue.tree(original)
+        var moved = original
+        for i in moved.boards[0].layers.indices {
+            moved.boards[0].layers[i].x += 12
+            moved.boards[0].layers[i].width += 5
+            moved.boards[0].layers[i].rotation = nil
+        }
+        let patch = try XCTUnwrap(LiveEdits.movement(original, moved))
+        XCTAssertEqual(try patch.applied(to: base), try LiveValue.tree(moved))
+        XCTAssertEqual(patch.applyingIncremental(to: original), moved)
+        let draft = try RoomDraft(from: original.boards[0], to: moved.boards[0])
+        XCTAssertEqual(draft.applying(to: original.boards[0]), moved.boards[0])
+        var invalid = moved
+        invalid.boards[0].layers[0].width = -1
+        XCTAssertNil(try RoomDraft(from: original.boards[0], to: invalid.boards[0]).applying(to: original.boards[0]))
+        XCTAssertNil(LiveEdits.movement(original, invalid)?.applyingIncremental(to: original))
+
+        moved.boards[0].layers[4].setFills([LayerPaint("FA8072")])
+        let paint = try XCTUnwrap(LiveEdits.layerChanges(original, moved))
+        let updated = try paint.applied(to: base)
+        XCTAssertEqual(updated, try LiveValue.tree(moved))
+        XCTAssertEqual(paint.applyingIncremental(to: original, updated: updated), moved)
+        moved.boards[0].layers.reverse()
+        moved.boards[0].layers.removeLast()
+        moved.boards[0].layers.append(Layer(kind: .ellipse, name: "New", x: 0, y: 0, width: 10, height: 10))
+        let structural = try XCTUnwrap(LiveEdits.layerChanges(original, moved))
+        XCTAssertEqual(try structural.applied(to: base), try LiveValue.tree(moved))
+        moved.boards[0].name += " changed"
+        XCTAssertNil(try LiveEdits.layerChanges(original, moved))
+    }
+
     func testEditsAndSelectiveUndoPreserveIndependentChanges() throws {
         var base = Design()
         let a = Layer(kind:.rectangle,name:"Card",x:10,y:20,width:30,height:40)
@@ -184,6 +288,7 @@ final class LiveRoomTests: XCTestCase {
         a.room.select([],page:page)
         try await until("Selection did not clear") { b.room.pointers[a.room.myID]?.selection?.isEmpty == true }
         let marker = CGPoint(x:204,y:304)
+        for i in 1...40 { a.room.point(CGPoint(x: i, y: i), page: page) }
         a.room.point(marker,page:initial.boards[0].id)
         try await until("Cursor was not delivered") { b.room.pointers[a.room.myID]?.point == marker }
         a.room.profile.save(StudioIdentity(name:"New name",username:"new",photo:nil))
@@ -204,6 +309,12 @@ final class LiveRoomTests: XCTestCase {
         try await until("Reviewer canvas did not open") { reviewer.viewport.current != nil }
         reviewer.room.follow(b.room.myID)
         XCTAssertEqual(seen,camera)
+        let finalPan = RoomCamera(page: camera.page, center: CGPoint(x: 150, y: 120), zoom: 1.7)
+        for i in 1...30 { b.room.movedCamera(RoomCamera(page: camera.page, center: CGPoint(x: i, y: 0), zoom: 1)) }
+        b.room.movedCamera(finalPan)
+        try await until("Same-page follow lost the final camera sample") {
+            reviewer.viewport.current?.center == finalPan.center && reviewer.viewport.current?.zoom == finalPan.zoom
+        }
         let next = RoomCamera(page:pageChange.boards[1].id,center:.zero,zoom:0.4)
         b.room.movedCamera(next)
         try await until("Follow did not change page and zoom") { seen == next }

@@ -75,7 +75,31 @@ final class PeerProcess {
     private let process = Process(), input = Pipe(), output = Pipe()
     private let writer = DispatchQueue(label:"studio.creativeroom.peer.writer")
     private var recipients: [String: DispatchQueue] = [:]
-    func disconnected(_ id: String) { recipients[id] = nil }
+    // Keep at most one waiting cursor per sender and recipient between
+    // transactions. Slow media writes must not leave seconds of stale motion.
+    final class PendingCursor {
+        private let lock = NSLock()
+        private var latest: RoomPointer?
+        init(_ pointer: RoomPointer) { latest = pointer }
+
+        func replace(with pointer: RoomPointer) -> Bool {
+            lock.lock(); defer { lock.unlock() }
+            guard let old = latest, old.page == pointer.page else { return false }
+            var next = pointer
+            // A nil draft leaves the previous draft visible. An empty one clears it.
+            if next.draft == nil { next.draft = old.draft }
+            latest = next
+            return true
+        }
+
+        func take() -> RoomPointer? {
+            lock.lock(); defer { lock.unlock() }
+            defer { latest = nil }
+            return latest
+        }
+    }
+    private var waiting: [String: [String: PendingCursor]] = [:]
+    func disconnected(_ id: String) { recipients[id] = nil; waiting[id] = nil }
     private let pipeLock = NSLock()
     private let reader = DispatchQueue(label:"studio.creativeroom.peer.reader")
     private var event: (PeerIO) -> Void
@@ -123,13 +147,26 @@ final class PeerProcess {
         // Each peer has independent ordered media batches. A slow encoder for one
         // guest must not postpone sending previews to everyone else.
         let queue: DispatchQueue
+        var cursor: PendingCursor?
         if let peer = cmd.id, cmd.kind == "send" {
-            queue = recipients[peer] ?? DispatchQueue(label: "studio.creativeroom.peer.recipient")
+            queue = recipients[peer] ?? DispatchQueue(label: "studio.creativeroom.peer.recipient", qos: .userInitiated)
             recipients[peer] = queue
+            if case let .cursor(sender, pointer) = cmd.packet {
+                if waiting[peer]?[sender]?.replace(with: pointer) == true { return }
+                cursor = PendingCursor(pointer)
+                waiting[peer, default: [:]][sender] = cursor
+            } else {
+                // Commits, roster changes and all other packets are ordering barriers.
+                waiting[peer] = nil
+            }
         } else { queue = writer }
-        queue.async { [pipeLock] in
+        queue.async { [pipeLock, cursor] in
+            var message = cmd
+            if let pointer = cursor?.take(), case let .cursor(sender, _) = cmd.packet {
+                message.packet = .cursor(sender, pointer)
+            }
             do {
-                try RoomMessageWriter.write(cmd, streamMedia: streamMedia, fastMedia: fastMedia) { data in
+                try RoomMessageWriter.write(message, streamMedia: streamMedia, fastMedia: fastMedia) { data in
                     var bytes = data
                     bytes.append(10)
                     pipeLock.lock()
@@ -173,7 +210,8 @@ final class PeerProcess {
     private var peerAccess: [String:RoomAccess] = [:]
     private var commentSecret = ""
     private var localCamera: RoomCamera?
-    private var pendingCamera: Task<Void,Never>?
+    private var presenceTimer: Timer?
+    private var lastPresence: CFTimeInterval = 0
     @Published var notice: String?
     private(set) var pointers: [String:RoomPointer] = [:]
     private var selectionPage: UUID?
@@ -190,7 +228,6 @@ final class PeerProcess {
     private var sizeEstimate = 0
     private var pending: [(UUID,LiveEdits)] = []
     private var profileChanges: AnyCancellable?
-    private var lastPointer = Date.distantPast
     private var lastSetupActivity = Date()
     private var setupTimeout: Task<Void,Never>?
     var running: Bool { phase != .offline }
@@ -251,7 +288,8 @@ final class PeerProcess {
         }
         generation = UUID(); setupTimeout?.cancel(); setupTimeout = nil; bridge?.stop(); bridge = nil
         drafts.removeAll(); draftChanges.send(); profileChanges = nil; phase = .offline; members = []; invite = nil; pointers = [:]; pending = []
-        pendingCamera?.cancel(); pendingCamera = nil; following = nil; peerAccess = [:]; streamingPeers.removeAll(); fastPeers.removeAll(); mediaPreviews.removeAll(); joiningPreview = nil
+        presenceTimer?.invalidate(); presenceTimer = nil; lastPresence = 0
+        following = nil; peerAccess = [:]; streamingPeers.removeAll(); fastPeers.removeAll(); mediaPreviews.removeAll(); joiningPreview = nil
         commentInvite = nil; commentSecret = ""; joinedDesign = nil; sizeEstimate = 0; canonical = nil; secret = ""; myID = ""; hostID = ""; nextColor = 1; notice = reason; redraw.send()
     }
     func leaveSession() {
@@ -343,9 +381,9 @@ final class PeerProcess {
                 guard members[idx].access != .comment || edits.onlyComments else { send(.rejected(tag),id); return }
                 do {
                     let updated = try edits.applied(to:base)
-                    if let typed = edits.applyingIncremental(to:doc.design) {
+                    if let incremental = edits.applyingIncremental(to: doc.design, updated: streamingPeers.contains(id) ? updated : nil) {
                         try checkSize(updated, increment:edits)
-                        canonical = updated; doc.receiveShared(typed); commit(edits, submitted: edits, author: id, tag: tag)
+                        canonical = updated; doc.receiveShared(incremental); commit(edits, submitted: edits, author: id, tag: tag)
                         break
                     }
                     let design = try updated.design()
@@ -398,7 +436,7 @@ final class PeerProcess {
                 defer { finishPreview(author: author, tag: tag) }
                 guard let base = canonical else { return }
                 let tree = try patch.applied(to:base)
-                let incremental = joinedDesign.flatMap { patch.applyingIncremental(to: $0) }
+                let incremental = joinedDesign.flatMap { patch.applyingIncremental(to: $0, updated: tree) }
                 joinedDesign = try incremental ?? tree.design()
                 canonical = tree
                 // Our first outstanding patch is already visible, followed by all later local input.
@@ -453,14 +491,14 @@ final class PeerProcess {
         var visible = try joinedDesign ?? tree.design()
         for (_,op) in pending {
             let candidate = try op.applied(to:tree)
-            if let valid = op.applyingIncremental(to:visible) ?? (try? candidate.design()) { tree = candidate; visible = valid }
+            if let valid = op.applyingIncremental(to: visible, updated: candidate) ?? (try? candidate.design()) { tree = candidate; visible = valid }
         }
         document?.receiveShared(visible)
     }
     private func checkSize(_ tree: LiveValue, increment: LiveEdits? = nil) throws {
         // A patch is an upper bound on the added JSON bytes. Measure the complete
         // snapshot again only near the limit or after a structural change.
-        if let increment { sizeEstimate += try JSONEncoder().encode(increment).count }
+        if let increment { sizeEstimate += try RoomMedia().encoder().encode(increment).count }
         if increment == nil || sizeEstimate >= 60 << 20 {
             let actual = try RoomMedia().encoder().encode(tree).count
             guard actual < 60 << 20 else { throw CocoaError(.fileReadTooLarge) }
@@ -470,7 +508,9 @@ final class PeerProcess {
     func local(_ previous: Design, _ next: Design) {
         guard hosting || phase == .joined else { return }
         do {
-            if let patch = LiveEdits.typing(previous,next) ?? LiveEdits.movement(previous,next), let base = canonical {
+            if let base = canonical,
+               let patch = try LiveEdits.movement(previous, next) ?? LiveEdits.typing(previous, next)
+                    ?? LiveEdits.layerChanges(previous, next) {
                 let tag = UUID()
                 if hosting {
                     let updated = try patch.applied(to:base)
@@ -498,7 +538,8 @@ final class PeerProcess {
         return abs(point.x) < 1e10 && abs(point.y) < 1e10
     }
     private func receivePointer(_ p: RoomPointer, from peer: String) {
-        let changed = pointers[peer]?.camera != p.camera
+        let prior = pointers[peer]
+        let changed = prior?.camera != p.camera
         var pointer = p
         pointer.draft = nil
         pointers[peer] = pointer
@@ -509,7 +550,7 @@ final class PeerProcess {
             drafts[peer] = nil; draftChanges.send()
         }
         if following == peer, changed, let camera = p.camera { followUpdates.send(camera) }
-        redraw.send()
+        if prior?.page != p.page || prior?.point != p.point || prior?.selection != p.selection { redraw.send() }
     }
     func follow(_ peer: String?) {
         guard let peer, peer != myID, members.contains(where: { $0.id == peer }) else {
@@ -522,13 +563,27 @@ final class PeerProcess {
     func movedCamera(_ camera: RoomCamera) {
         guard camera.valid, localCamera != camera else { return }
         localCamera = camera
-        guard connected, pendingCamera == nil else { return }
-        pendingCamera = Task { [weak self] in
-            try? await Task.sleep(for:.milliseconds(40))
-            guard !Task.isCancelled, let self else { return }
-            self.pendingCamera = nil
-            self.broadcastCamera()
+        guard connected else { return }
+        let last = pointers[myID]
+        schedulePresence(RoomPointer(page: camera.page, point: last?.page == camera.page ? last?.point : nil, camera: camera))
+    }
+    // Share one 60 Hz budget for mouse and camera motion. Store the latest
+    // sample immediately so selections and drag previews can flush it too.
+    private func schedulePresence(_ pointer: RoomPointer) {
+        var sample = pointer
+        if pointers[myID]?.page == pointer.page { sample.selection = pointers[myID]?.selection }
+        pointers[myID] = sample
+        let remaining = 1.0 / 60 - (CACurrentMediaTime() - lastPresence)
+        guard remaining > 0 else { publish(pointer); return }
+        guard presenceTimer == nil else { return }
+        let timer = Timer(timeInterval: remaining, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.connected, let latest = self.pointers[self.myID] else { return }
+                self.publish(latest)
+            }
         }
+        presenceTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
     }
     private func broadcastCamera() {
         guard connected, let camera = localCamera else { return }
@@ -559,17 +614,18 @@ final class PeerProcess {
         return result
     }
     private func publish(_ pointer: RoomPointer) {
+        presenceTimer?.invalidate(); presenceTimer = nil
+        lastPresence = CACurrentMediaTime()
         var p = pointer
-        p.selection = p.page == selectionPage ? Set(selected.prefix(8192)) : nil
+        p.selection = p.page == selectionPage ? (selected.count <= 8192 ? selected : Set(selected.prefix(8192))) : nil
         var stored = p; stored.draft = nil; pointers[myID] = stored
         if hosting { broadcast(.cursor(myID,p)) } else { send(.cursor(myID,p),hostID) }
     }
     func point(_ position: CGPoint?, page: UUID) {
         guard connected else { return }
-        let now = Date()
-        guard position == nil || now.timeIntervalSince(lastPointer) >= 1/30.0 else { return }
-        lastPointer = now
-        let p = RoomPointer(page:page,point:position,camera:localCamera)
-        publish(p)
+        let last = pointers[myID]
+        guard last?.page != page || last?.point != position || last?.camera != localCamera else { return }
+        let p = RoomPointer(page: page, point: position, camera: localCamera)
+        if position == nil { publish(p) } else { schedulePresence(p) }
     }
 }

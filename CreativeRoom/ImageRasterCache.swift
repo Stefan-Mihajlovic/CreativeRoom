@@ -63,8 +63,13 @@ enum ImageRasterCache {
         let level = min(original, max(256, pow(2, ceil(log2(requested)))))
         let key = [data as NSData, NSNumber(value: Double(level))] as NSArray
         if let cached = images.object(forKey: key) { return cached }
-        let smallKey = [data as NSData, NSNumber(value: Double(min(1024, original)))] as NSArray
-        if let redraw = interactiveRedraw, let small = images.object(forKey: smallKey) {
+        // Crossing a mip boundary during a pinch should not block the UI on a
+        // second decode. Prefer a nearby level, including a larger cached one.
+        if let redraw = interactiveRedraw, let fallback = [min(original, level * 2), level / 2, min(original, 1024)]
+            .lazy.compactMap({ size -> NSImage? in
+                guard size != level else { return nil }
+                return images.object(forKey: [data as NSData, NSNumber(value: Double(size))] as NSArray)
+            }).first {
             let target = Int(ceil(level))
             source.workLock.lock()
             let first = source.scheduled.insert(target).inserted
@@ -78,7 +83,7 @@ enum ImageRasterCache {
                     DispatchQueue.main.async { redraw() }
                 }
             }
-            return small
+            return fallback
         }
         source.decodeLock.lock(); defer { source.decodeLock.unlock() }
         if let cached = images.object(forKey: key) { return cached }

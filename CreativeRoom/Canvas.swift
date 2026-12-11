@@ -54,6 +54,7 @@ enum CanvasCommand: String {
 struct DesignCanvas: NSViewRepresentable {
     @AppStorage(StudioTheme.preference) private var theme = StudioTheme.device
     var board: Artboard
+    var sceneIndex: EditorSceneIndex?
     let vectorToolState: VectorToolState
     @Binding var paintRows: PaintRows?
     @Binding var shaderSelection: UUID?
@@ -65,7 +66,6 @@ struct DesignCanvas: NSViewRepresentable {
     var documentSession: UUID
     var viewport: DocumentViewportStore?
     var room: LiveRoom?
-    var followedCamera: RoomCamera? = nil
     @Binding var crop: ImageCropSession?
     var finishCrop: (Bool) -> Void
     var commentRequest: CommentRequest? = nil
@@ -118,7 +118,7 @@ struct DesignCanvas: NSViewRepresentable {
         let cursorChanged = view.inspecting != inspecting || view.shaderSelection != shaderSelection || view.crop != crop || view.paintRows != paintRows || reset || boardChanged || cameraChanged || view.selection != selection || view.tool != tool
         let redraw = cursorChanged || view.movies.enabled != mediaActive || view.outlineView != outlineView
         view.outlineView = outlineView
-        if boardChanged { view.updateDocumentBoard(board) }
+        if boardChanged { view.updateDocumentBoard(board, scene: sceneIndex?.scene(board)) }
         view.crop = crop
         view.editCrop = { crop = $0 }
         view.finishCrop = finishCrop
@@ -193,6 +193,7 @@ struct DesignCanvas: NSViewRepresentable {
             view.needsFit = true
             view.needsLayout = true
         }
+        let followedCamera = room.flatMap { room in room.following.flatMap { room.pointers[$0]?.camera } }
         if let camera = followedCamera, camera.page == board.id, reset || view.lastFollowCamera != camera {
             view.applyFollowCamera(camera)
         }
@@ -282,9 +283,16 @@ final class DrawingView: NSView {
         return true
     }
     var board = Artboard() {
-        didSet { surfaceRevision &+= 1; cachedScene = nil; matchingCache = nil; effectsCache.rasters.removeAllObjects(); refreshPeerDraft() }
+        didSet {
+            surfaceRevision &+= 1
+            cachedScene = nil; matchingCache = nil; hitRegions = nil
+            if board.id != oldValue.id { textCache.clear() }
+            effectsCache.rasters.removeAllObjects()
+            refreshPeerDraft()
+        }
     }
     private let effectsCache = CanvasEffectCache()
+    private let textCache = CanvasTextCache()
     var theme = StudioTheme.device {
         didSet {
             guard theme != oldValue else { return }
@@ -302,6 +310,7 @@ final class DrawingView: NSView {
         super.viewDidChangeEffectiveAppearance()
         surfaceRevision &+= 1
         effectsCache.rasters.removeAllObjects()
+        textCache.clear()
         needsDisplay = true
     }
     private var cachedScene: PageScene?
@@ -343,21 +352,31 @@ final class DrawingView: NSView {
             return
         }
         guard draftTimer == nil else { return }
-        let timer = Timer(timeInterval:1/30, repeats:false) { [weak self, weak room] _ in
-            guard let self else { return }
-            self.draftTimer = nil
-            guard let room, room.connected, self.board.id == pageID else { return }
-            let base = self.previewSource ?? self.board
-            var next = self.preview ?? self.crop?.applying(to:self.board) ?? self.board
-            if let pen = self.pendingPen(closed:false) { next.place(pen, in:self.penParent) }
-            if let draft = try? RoomDraft(from:base, to:next) { room.showDraft(draft, page:pageID) }
+        let timer = Timer(timeInterval:1/60, repeats:false) { [weak self, weak room] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.draftTimer = nil
+                guard let room, room.connected, self.board.id == pageID else { return }
+                let base = self.previewSource ?? self.board
+                var next = self.preview ?? self.crop?.applying(to:self.board) ?? self.board
+                if let pen = self.pendingPen(closed:false) { next.place(pen, in:self.penParent) }
+                if let draft = try? RoomDraft(from:base, to:next) { room.showDraft(draft, page:pageID) }
+            }
         }
         draftTimer = timer; RunLoop.main.add(timer, forMode:.common)
     }
     private var roomUpdates: AnyCancellable?
+    private var cameraSubscription: AnyCancellable?
     weak var liveRoom: LiveRoom? {
         didSet {
             guard oldValue !== liveRoom else { return }
+            // Camera frames stay in AppKit. SwiftUI only needs to switch pages
+            // and update the toolbar percentage when it actually changes.
+            cameraSubscription = liveRoom?.followUpdates.sink { [weak self] camera in
+                guard let self, camera.page == self.board.id else { return }
+                self.lastFollowCamera = camera
+                self.applyFollowCamera(camera)
+            }
             draftSubscription = liveRoom?.draftChanges.sink { [weak self] in self?.refreshPeerDraft() }
             refreshPeerDraft()
             roomUpdates = liveRoom?.redraw.sink { [weak self] in self?.pointerOverlay.needsDisplay = true }
@@ -463,7 +482,8 @@ final class DrawingView: NSView {
         cameraCenter = camera.center
         offset = .zero
         scale = camera.zoom
-        rememberViewport()
+        interactiveUpdate()
+        rememberViewport(continuous: true)
         positionEditors()
         window?.invalidateCursorRects(for:self)
         needsDisplay = true
@@ -690,9 +710,10 @@ final class DrawingView: NSView {
 
     private func frameTitle(at point: CGPoint, in scene: PageScene) -> PlacedLayer? {
         let font = NSFont.systemFont(ofSize: 11, weight: .medium)
-        return scene.ordered.last { item in
-            guard item.visible, !item.locked, item.depth == 0 || item.layer.parentID.flatMap({ scene.byID[$0]?.layer.isSection }) == true, item.layer.kind == .frame else { return false }
+        return scene.titledFrames.last { item in
+            guard !item.locked else { return false }
             let local = point.applying(CanvasLabelEdges(item).top.transform.inverted())
+            guard (-19 ... -1).contains(local.y * scale) else { return false }
             let width = (item.layer.name as NSString).size(withAttributes: [.font: font]).width
             let fullWidth = width + (item.layer.isSection == true ? 16 : 5)
             let hitWidth = showsChatLauncher(item) ? min(fullWidth, titleRoom(item)) : fullWidth
@@ -893,6 +914,8 @@ final class DrawingView: NSView {
     private var glowLink: CADisplayLink?
     private var lastGlowTime: CFTimeInterval?
     private var interactionDeadline: CFTimeInterval = 0
+    private var lastSoftwareScale: CGFloat?
+    private var refineImages = false
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         if newWindow !== window {
             if let modifierMonitor { NSEvent.removeMonitor(modifierMonitor) }
@@ -1030,7 +1053,10 @@ final class DrawingView: NSView {
             needsDisplay = true
         }
         let interacting = link.timestamp < interactionDeadline || zoomDeadline != nil
-        if !interacting { viewport?.flush() }
+        if !interacting {
+            viewport?.flush()
+            if refineImages { refineImages = false; needsDisplay = true }
+        }
         if interacting && needsDisplay { displayIfNeeded() }
         let settled = pointer.map { p in glow.map { hypot($0.x-p.x,$0.y-p.y)<0.3 } ?? true } ?? true
         if !interacting && settled && (pointer == nil ? intensity < 0.01 : intensity > 0.99) {
@@ -1250,7 +1276,7 @@ final class DrawingView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         if let gpu = gpuCanvas, window != nil, inlineText == nil, preview == nil, peerBoard == nil, animation == nil,
            crop == nil, !outlineView, !liveScene.hasPlayingVideo,
-           !board.layers.contains(where: { $0.effects?.contains(where: { $0.enabled && $0.kind == .shader }) == true }) {
+           !liveScene.hasLiveShader {
             var ready = gpu.update(board: board, graph: liveScene, revision: surfaceRevision, excluding: editingID,
                                    background: canvasBackground, origin: origin, scale: scale,
                                    backingScale: window?.backingScaleFactor ?? 2, appearance: effectiveAppearance)
@@ -1302,7 +1328,16 @@ final class DrawingView: NSView {
         transform.translateX(by: origin.x, yBy: origin.y)
         transform.scale(by: scale)
         transform.concat()
-        NSGraphicsContext.current?.cgContext.interpolationQuality = .high
+        // Metal uses mipmaps. On the software path, avoid a full high-quality
+        // image resample at every intermediate camera position or drag sample.
+        let cg = NSGraphicsContext.current?.cgContext
+        if !overlayOnly {
+            if let lastSoftwareScale, lastSoftwareScale != scale { interactiveUpdate() }
+            lastSoftwareScale = scale
+            let moving = CACurrentMediaTime() < interactionDeadline
+            if moving { refineImages = true }
+            cg?.interpolationQuality = moving || preview != nil || peerBoard != nil ? .low : .high
+        }
         let graph = crop == nil ? (peerScene ?? (preview == nil && animation == nil ? liveScene : art.scene)) : art.scene
         if !overlayOnly {
             movies.begin(self,on:graph)
@@ -1318,7 +1353,7 @@ final class DrawingView: NSView {
                     self?.effectsCache.rasters.removeAllObjects()
                     self?.needsDisplay = true
                 }) {
-                    BoardRenderer.drawLayers(art.layers, excluding: editingID, background: background, children:graph.children,effectsCache:peerBoard == nil && preview == nil && crop == nil && animation == nil && !graph.hasPlayingVideo ? effectsCache : nil,video:movies.frame)
+                    BoardRenderer.drawLayers(art.layers, excluding: editingID, background: background, children:graph.children,effectsCache:peerBoard == nil && preview == nil && crop == nil && animation == nil && !graph.hasPlayingVideo ? effectsCache : nil, textCache: textCache, video:movies.frame)
                 }
             }
             movies.end()
@@ -1347,10 +1382,13 @@ final class DrawingView: NSView {
             NSGraphicsContext.restoreGraphicsState()
         }
         var launcherRect: CGRect?
-        for item in graph.ordered where item.visible {
+        var titles = graph.titledFrames
+        if selection.count == 1, let id = selection.first, let item = graph.byID[id], item.visible,
+           showsChatLauncher(item), !titles.contains(where: { $0.id == id }) {
+            titles.append(item)
+        }
+        for item in titles {
             let launcher = showsChatLauncher(item)
-            let permanentTitle = item.layer.kind == .frame && (item.depth == 0 || item.layer.parentID.flatMap { graph.byID[$0]?.layer.isSection } == true)
-            guard permanentTitle || launcher else { continue }
             if nameID == item.id { continue }
             let edge = CanvasLabelEdges(item).top
             let title = item.layer.name as NSString
@@ -1675,9 +1713,35 @@ final class DrawingView: NSView {
         return ResizeHandle.allCases.first { $0.hitArea(in: liveScene.bounds(of: smartMarked.isEmpty ? selection : smartMarked), tolerance: 6 / scale).contains(point) }
     }
 
+    // Camera motion changes hit tolerance, not document-space geometry. Keep a
+    // compact reverse paint-order list instead of walking every full Layer for
+    // each pointer event. The exact test still checks masks, paths and strokes.
+    private var hitRegions: [(index: Int, bounds: CGRect)]?
+    private func hitLayer(at point: CGPoint, in scene: PageScene) -> PlacedLayer? {
+        let tolerance = 8 / scale
+        guard scene.ordered.count >= 128 else { return scene.hit(at: point, tolerance: tolerance) }
+        if hitRegions == nil {
+            hitRegions = scene.ordered.indices.reversed().compactMap { i in
+                let item = scene.ordered[i]
+                guard item.visible, !item.locked else { return nil }
+                switch item.layer.kind {
+                case .pen, .pencil, .arrow: return (i, item.clip)
+                default:
+                    let pad = max(1, item.layer.strokeOutset)
+                    return (i, item.visualRect.insetBy(dx: -pad, dy: -pad))
+                }
+            }
+        }
+        for region in hitRegions ?? [] where region.bounds.insetBy(dx: -tolerance, dy: -tolerance).contains(point) {
+            let item = scene.ordered[region.index]
+            if item.hits(point, tolerance: tolerance) { return item }
+        }
+        return nil
+    }
+
     private func pick(at point: CGPoint, flags: NSEvent.ModifierFlags, descend: Bool = false) -> PlacedLayer? {
         let scene = liveScene
-        guard let leaf = scene.hit(at: point, tolerance: 8 / scale) else { return nil }
+        guard let leaf = hitLayer(at: point, in: scene) else { return nil }
         if flags.contains(.shift), !flags.contains(.command), !selection.isEmpty {
             if selection.contains(where: { scene.byID[$0].map(scene.isCanvasContainer) == true }),
                let peer = ([leaf.id] + scene.ancestors(of: leaf.id)).compactMap({ scene.byID[$0] }).first(where: scene.isCanvasContainer) {
@@ -1894,7 +1958,6 @@ final class DrawingView: NSView {
         guard gesture != nil else { return }
         let screen = convert(event.locationInWindow, from: nil)
         let p = world(screen)
-        liveRoom?.point(p,page:board.id)
         let dx = p.x - start.x, dy = p.y - start.y
         previewSource = moveBase == nil ? board : dragSource
         var art = moveBase ?? board
@@ -2703,15 +2766,16 @@ final class DrawingView: NSView {
         moveGapTargets = siblings
     }
 
-    func updateDocumentBoard(_ page: Artboard) {
+    func updateDocumentBoard(_ page: Artboard, scene: PageScene? = nil) {
         let previous = editingID.flatMap { liveScene.byID[$0]?.layer }
-        if let vectorID, gesture != nil, page.scene.byID[vectorID]?.layer != liveScene.byID[vectorID]?.layer {
+        if let vectorID, gesture != nil, (scene ?? page.scene).byID[vectorID]?.layer != liveScene.byID[vectorID]?.layer {
             cancelGesture()
         }
-        if let vectorID, page.id != board.id || page.scene.byID[vectorID].map({ !$0.visible || $0.locked || !$0.layer.kind.supportsPointEditing }) != false {
+        if let vectorID, page.id != board.id || (scene ?? page.scene).byID[vectorID].map({ !$0.visible || $0.locked || !$0.layer.kind.supportsPointEditing }) != false {
             endVectorEditing()
         }
         board = page
+        cachedScene = scene
         if let openComment, popover?.isShown == true {
             if let updated = page.comments?.first(where: { $0.id == openComment.thread.id }) {
                 openComment.refresh(updated)

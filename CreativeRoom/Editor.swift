@@ -22,7 +22,6 @@ struct Editor: View {
     @State private var quickCommandsOpen = false
     @State private var accessibilityOpen = false
     @State private var mockupStudioOpen = false
-    @State private var followedCamera: RoomCamera?
     let chatDocumentID: UUID
     let viewport: DocumentViewportStore?
     init(document: Binding<Design>, title: String, documentSession: UUID = UUID(), chatDocumentID: UUID? = nil, viewport: DocumentViewportStore? = nil, room: LiveRoom? = nil, commentOnly: Bool = false) {
@@ -129,7 +128,6 @@ struct Editor: View {
     private func followCamera(_ camera: RoomCamera) {
         guard document.boards.contains(where:{ $0.id == camera.page }) else { return }
         if board.id != camera.page { activeID = camera.page }
-        followedCamera = camera
         cameraZoom.report(camera.zoom)
     }
 
@@ -206,7 +204,6 @@ struct Editor: View {
         .sheet(isPresented:$versionsOpen) { VersionHistoryPanel(design:$document,identity:chatDocumentID) }
         .sheet(isPresented:$quickCommandsOpen) { QuickCommandPicker(results:quickResults) }
         .onReceive(cameraUpdates, perform: followCamera)
-        .onChange(of: room?.following) { if room?.following == nil { followedCamera = nil } }
         .onChange(of: board) { _, page in crop = nil; player.update(page, pages: document.boards) }
         .onChange(of: paintRows) { crop = nil; if paintRows != nil { shaderSelection = nil } }
         .onDisappear { player.close() }
@@ -312,7 +309,7 @@ struct Editor: View {
                 }
                 ZoomControl(camera:cameraZoom,hasSelection:!selection.isEmpty,fit:fit, stopFollowing:{ room?.follow(nil) })
             }.font(.callout).padding(.horizontal,16).frame(height: 40),
-            canvas: DesignCanvas(board: board, vectorToolState: vectorTools, paintRows: $paintRows, shaderSelection:$shaderSelection, selection: $selection, marked:$smartMarked, tool: commentOnly ? .constant(tool == .hand ? .hand : .comment) : $tool, camera: cameraZoom, fitRequest: fitRequest, documentSession: documentSession, viewport: viewport, room:room, followedCamera: room?.following == nil ? nil : followedCamera, crop: $crop, finishCrop: finishCrop,
+            canvas: DesignCanvas(board: board, sceneIndex: sceneIndex, vectorToolState: vectorTools, paintRows: $paintRows, shaderSelection:$shaderSelection, selection: $selection, marked:$smartMarked, tool: commentOnly ? .constant(tool == .hand ? .hand : .comment) : $tool, camera: cameraZoom, fitRequest: fitRequest, documentSession: documentSession, viewport: viewport, room:room, crop: $crop, finishCrop: finishCrop,
                                  commentRequest:commentRequest, didPlaceComment: {
                                      if tool == .comment { activateTool(toolBeforeComment) }
                                  }, commit: commitCanvasEdit, fitSelection: fitSelection, focusRequest: focusRequest, layerEditRequest: layerEditRequest,
