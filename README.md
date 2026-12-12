@@ -1,10 +1,10 @@
 # <img src="docs/creativeroom-icon.png" width="28" height="28" align="absmiddle" alt=""> CreativeRoom
 
-**A local-first design studio for macOS.** Draw an interface, connect its screens into a prototype, or turn the same artwork into a slide deck. Each document keeps its pages, layers and imported media together on your Mac.
+**A local-first design studio for macOS by [OptiFlowz](https://optiflowz.com/).** Draw an interface, connect its screens into a prototype, or turn the same artwork into a slide deck. Each document keeps its pages, layers and imported media together on your Mac.
 
 ![CreativeRoom’s paper arch, Bézier ribbon and folding fan](CreativeRoom/StudioArt.xcassets/StudioScene.imageset/studio-scene.svg)
 
-**[Download for macOS](https://github.com/Stefan-Mihajlovic/CreativeRoom/releases/latest)** · [Editor guide](docs/Editor-guide.md) · [Build and contribute](CONTRIBUTING.md)
+**[Download for macOS](https://github.com/OptiFlowz/CreativeRoom/releases/latest)** · [Editor guide](docs/Editor-guide.md) · [Build and contribute](CONTRIBUTING.md)
 
 ## Inside the studio
 
@@ -22,7 +22,7 @@ Open the editable welcome design in **Getting Started** or explore the [Mobile U
 
 ## Install and update
 
-1. On a Mac running **macOS 15 or later**, download the DMG from [Releases](https://github.com/Stefan-Mihajlovic/CreativeRoom/releases/latest).
+1. On a Mac running **macOS 15 or later**, download the DMG from [Releases](https://github.com/OptiFlowz/CreativeRoom/releases/latest).
 2. Open the disk image, drag **CreativeRoom** to **Applications**, eject the image and launch the installed copy.
 3. The community build uses a local signature. If macOS blocks the first launch, review the download source, then use **System Settings → Privacy & Security → Open Anyway** for CreativeRoom. [Apple’s guide](https://support.apple.com/en-us/102445)
 

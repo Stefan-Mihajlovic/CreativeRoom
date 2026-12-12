@@ -1,6 +1,8 @@
 # Publishing a CreativeRoom update
 
-The app reads the `appcast.xml` asset on the latest stable GitHub release. Each enclosure points to a version-specific DMG. Sparkle verifies its Ed25519 signature with the public key embedded in CreativeRoom.
+The app reads the `appcast.xml` asset on the latest stable [OptiFlowz/CreativeRoom release](https://github.com/OptiFlowz/CreativeRoom/releases/latest). Each enclosure points to a version-specific DMG. Sparkle verifies its Ed25519 signature with the public key embedded in CreativeRoom.
+
+Build 128 and later use the OptiFlowz feed directly. Keep the former personal repository path vacant so GitHub can redirect earlier installations. Before announcing an update, check that both feed URLs serve the same build and that its signed DMG downloads from OptiFlowz.
 
 ## Prepare
 

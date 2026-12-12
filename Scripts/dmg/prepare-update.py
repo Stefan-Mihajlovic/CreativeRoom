@@ -8,7 +8,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 ACCOUNT = "studio.creativeroom.editor"
-RELEASES = "https://github.com/Stefan-Mihajlovic/CreativeRoom/releases"
+RELEASES = "https://github.com/OptiFlowz/CreativeRoom/releases"
 NS = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
 
 
