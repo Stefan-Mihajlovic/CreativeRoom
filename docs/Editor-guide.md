@@ -11,6 +11,18 @@ The kit uses the [Apple Human Interface Guidelines](https://developer.apple.com/
 
 The app also reads earlier document formats. Format 1 artboards migrate to frames on a shared page. Designs using the new paints or effects require at least format 4; sections, additional shape types and positional constraints require format 5. Embedded movies use format 6. Comments and explicit stroke stacks use format 7. Embedded image paints use format 8. Independently sized radial axes and extended gradient coordinates use format 9. Custom image crops use format 10, compound contours use format 11, and legacy shader effects use format 12. Format 13 stores extended shader settings from earlier editions. The public build preserves these values and renders effects with its native Core Image renderer. Format 14 stores Glass tint in the editable fill stack. Format 15 supports extended Glass values. Format 16 includes vector regions and variable-width strokes. Format 17 stores document variables and the Slides or Vector workspace. Format 18 adds full fill variables, prototype interactions and saved starting frames. Format 19 adds slide animations, non-destructive image adjustments and String variables for text content. Format 20 adds Smart animate and directional object effects. Select a layer and open Effects → + → Shader effects to browse them. Earlier documents keep their existing appearance. The application version and file-format version are independent.
 
+## Server projects
+
+In 0.1.15, open **Home → Settings → Server**. Enter the HTTPS address and your personal access key, then choose **Connect**. The [setup guide](../Server/README.md) explains how to host a library. Use a trusted server. Each key grants access to the whole library and every connected Mac downloads the team’s documents. Your key stays in macOS Keychain.
+
+Create projects, designs, slide decks and vector artwork as usual. New documents save on your Mac and on the server. Existing files stay private until you choose **Share on server…** from a document’s menu or **Share all documents on server…** on a folder. Use **All designs** to find documents from teammates. Local filenames and folder organization can differ between Macs.
+
+For remote teammates, use **Copy public address** in **Settings → Server** or on the dashboard when the host has internet sharing enabled. The host keeps using its local connection. Share a separate team key privately. A teammate enters the public HTTPS address and key under **Settings → Server**. The host Mac must stay awake with the server running.
+
+Open the same document on two Macs to work together. **Copy team link** opens that document’s dashboard entry. Your teammate signs in with their own key and chooses **Open in CreativeRoom**. Both Macs must be connected to the same server. Anyone with a key can access the other projects too.
+
+**Synced up** means the document has been saved locally and confirmed by the server. **Sync pending** or **Offline** means there may still be changes to send. After a connection loss, continue working locally. The app retries while running. If both copies changed independently, look for a separate **(offline copy)** and reconcile it with the team document. **Disconnect** removes the key and keeps local copies. Reconnect to resume.
+
 ## Live documents
 
 Click your profile at the bottom of Projects to change your photo, display name and username. It starts with the current Mac account. **Use Mac profile → Save** restores those defaults without modifying the Mac account.
@@ -25,7 +37,7 @@ Starting with **build 100**, a successful invitation is saved as a normal Home c
 
 Both Macs need build 100 or later. Invitations from older builds used temporary host identities: join once with a new link to save a reusable connection. Host identities and guest capabilities are local to each macOS account, stored with restricted permissions under `~/Library/Application Support/CreativeRoom/Shared Rooms`; they are never embedded in design files or exports. Save an untitled host document before closing it to retain its document identity. Library rename/move operations preserve the connection along with the document’s local identity.
 
-The bundled [iroh](https://docs.iroh.computer/deployment/security-privacy) helper establishes encrypted connections to the host. If direct connectivity fails, encrypted traffic can use the public n0 relays; availability is dependent on those services and the networks involved. These services can see network metadata, not the contents. Anyone with a session link can use its assigned permissions. No CreativeRoom server stores the design. To test the transport independently, run `python3 Scripts/test-peer.py /path/to/creativeroom-peer`; add `--relay-only` to prohibit direct IP connections.
+The bundled [iroh](https://docs.iroh.computer/deployment/security-privacy) helper establishes encrypted connections to the host. If direct connectivity fails, encrypted traffic can use the public n0 relays; availability is dependent on those services and the networks involved. These services can see network metadata, not the contents. Anyone with a session link can use its assigned permissions. In this Mac-hosted mode the design stays with the host and guests. To test the transport independently, run `python3 Scripts/test-peer.py /path/to/creativeroom-peer`; add `--relay-only` to prohibit direct IP connections.
 
 ## Editing
 

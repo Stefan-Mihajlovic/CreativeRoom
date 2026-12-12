@@ -301,6 +301,7 @@ private enum HomeCard: Identifiable {
 }
 
 struct ProjectHome: View {
+    @ObservedObject private var sync = ServerSync.shared
     @AppStorage(StudioTheme.preference) private var theme = StudioTheme.device
     @Environment(\.controlActiveState) private var active
     private let library = ProjectLibrary()
@@ -333,48 +334,52 @@ struct ProjectHome: View {
     @State private var actionItem: URL?
     @State private var trashTarget: URL?
     @State private var isProject = false
+    @State private var shareTarget: URL?
     private enum Creation: String, Identifiable { case project, design, rename; var id: Self { self } }
 
-    var body: some View {
-        HStack(spacing:0) {
-            VStack(alignment:.leading,spacing:14) {
-                HStack {
-                    Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:38,height:38)
-                    Text("CreativeRoom").font(.title3.bold())
-                }
-                VStack(spacing: 3) {
-                    location(.all, symbol: "square.grid.2x2")
-                    location(.favorites, symbol: "heart")
-                    location(.templates, symbol: "rectangle.on.rectangle.angled")
-                    location(.slides, symbol: "rectangle.on.rectangle")
-                    location(.vector, symbol: "point.topleft.down.to.point.bottomright.curvepath")
-                    location(.settings, symbol: "gearshape")
-                }
-                Divider()
-                HStack {
-                    Text("Projects").font(.headline)
-                    Spacer()
-                    Button { begin(.project) } label:{ Image(systemName:"plus") }.buttonStyle(.plain).accessibilityLabel("New project")
-                }
-                ScrollView {
-                    VStack(alignment:.leading,spacing:3) {
-                        ForEach(folders,id:\.self) { folder in
-                            location(.project(folder), symbol: "folder")
-                                .overlay(alignment: .trailing) { more(folder, project: true) }
-                                .background(hoveredFolder == folder ? Color.accentColor.opacity(0.24) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("library")) } action: { folderBounds[folder] = $0 }
-                                .contextMenu { actions(folder, project: true) }
-                        }
+    private var sidebar: some View {
+        VStack(alignment:.leading,spacing:14) {
+            HStack {
+                Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:38,height:38)
+                Text("CreativeRoom").font(.title3.bold())
+            }
+            VStack(spacing: 3) {
+                location(.all, symbol: "square.grid.2x2")
+                location(.favorites, symbol: "heart")
+                location(.templates, symbol: "rectangle.on.rectangle.angled")
+                location(.slides, symbol: "rectangle.on.rectangle")
+                location(.vector, symbol: "point.topleft.down.to.point.bottomright.curvepath")
+                location(.settings, symbol: "gearshape")
+            }
+            Divider()
+            HStack {
+                Text("Projects").font(.headline)
+                Spacer()
+                Button { begin(.project) } label:{ Image(systemName:"plus") }.buttonStyle(.plain).accessibilityLabel("New project")
+            }
+            ScrollView {
+                VStack(alignment:.leading,spacing:3) {
+                    ForEach(folders,id:\.self) { folder in
+                        location(.project(folder), symbol: "folder")
+                            .overlay(alignment: .trailing) { more(folder, project: true) }
+                            .background(hoveredFolder == folder ? Color.accentColor.opacity(0.24) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("library")) } action: { folderBounds[folder] = $0 }
+                            .contextMenu { actions(folder, project: true) }
                     }
                 }
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("library")) } action: { folderListBounds = $0 }
-                Divider()
-                HomeAccountRow()
-            }.padding(16).frame(width:WorkspaceChrome.libraryWidth).background(theme.sidebar)
+            }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("library")) } action: { folderListBounds = $0 }
+            Divider()
+            HomeAccountRow()
+        }.padding(16).frame(width:WorkspaceChrome.libraryWidth).background(theme.sidebar)
+    }
+
+    private var homeContent: some View {
+        HStack(spacing:0) {
+            sidebar
             Divider()
             if selected == .settings {
                 StudioSettingsPage()
-
             } else {
                 libraryContent
             }
@@ -395,6 +400,7 @@ struct ProjectHome: View {
             }
         }
         .onAppear {
+            sync.start()
             do { try library.installStarterDesigns() } catch { self.error = error.localizedDescription }
             reload()
         }
@@ -404,6 +410,7 @@ struct ProjectHome: View {
                 do { try await Task.sleep(for: .seconds(18)) } catch { break }
             }
         }
+        .onChange(of: sync.changes) { reload() }
         .onDisappear { sharedRooms.stopChecking() }
         .task(id: modified) {
             let dates = modified
@@ -413,6 +420,10 @@ struct ProjectHome: View {
         }
         .onChange(of:active) { if active == .key { reload(); sharedRooms.refresh() } }
         .onChange(of:selected) { if selected != .settings { reload() } }
+    }
+
+    var body: some View {
+        homeContent
         .sheet(item:$sheet) { mode in
             VStack(alignment:.leading,spacing:15) {
                 Text(mode == .rename ? (isProject ? "Rename project" : "Rename design") : mode == .project ? "New project" : selected.creationTitle).font(.title2.bold())
@@ -424,6 +435,11 @@ struct ProjectHome: View {
                     Button(mode == .rename ? "Rename" : "Create") { create(mode) }.keyboardShortcut(.defaultAction).disabled(name.trimmingCharacters(in:.whitespaces).isEmpty) }
             }.padding(20).frame(width:350)
         }
+        .confirmationDialog("Share “" + (shareTarget?.lastPathComponent ?? "") + "” with everyone on this server?",
+            isPresented: Binding(get: { shareTarget != nil }, set: { if !$0 { shareTarget = nil } }), presenting: shareTarget) { item in
+            Button("Share on server") { sync.share(item, folder: isProject) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in Text("All key holders can edit these documents. Changes will also be saved on this Mac.") }
         .confirmationDialog("Move “" + (trashTarget?.lastPathComponent ?? "") + "” to Trash?",
             isPresented: Binding(get: { trashTarget != nil }, set: { if !$0 { trashTarget = nil } }), presenting: trashTarget) { item in
             Button("Move to Trash", role: .destructive) {
@@ -435,6 +451,7 @@ struct ProjectHome: View {
                     }
                     guard !open else { error = "Close the open design before moving it or its project to Trash."; return }
                     try FileManager.default.trashItem(at: item, resultingItemURL: nil)
+                    sync.trashed(item)
                     if isProject { sharedRooms.movedProject(from: item, to: nil) }
                     favorites.updatePaths(for: item)
                     templates.updatePaths(for: item)
@@ -443,7 +460,10 @@ struct ProjectHome: View {
                 } catch { self.error = error.localizedDescription }
             }
             Button("Cancel", role: .cancel) {}
-        } message: { _ in Text(isProject ? "The project folder and its contents can be restored from Trash." : "You can restore this design from Trash.") }
+        } message: { item in
+            if sync.status(item) != nil { Text("Only the Mac copy moves to Trash. The server copy will download again at the next sync.") }
+            else { Text(isProject ? "The project folder and its contents can be restored from Trash." : "You can restore this design from Trash.") }
+        }
         .alert("Projects",isPresented:Binding(get:{ error != nil },set:{ if !$0 { error = nil } })) { Button("OK"){} } message:{ Text(error ?? "") }
     }
 
@@ -547,6 +567,7 @@ struct ProjectHome: View {
                                     Spacer(minLength: 2)
                                     more(url, project: false)
                                 }
+                                SyncLabel(url: url)
                                 if selected == .templates {
                                     Button("Use template") { activateCard(url) }.buttonStyle(.link).font(.caption)
                                 } else {
@@ -634,6 +655,16 @@ struct ProjectHome: View {
             Button("Use template") { activateCard(item) }
         }
         Button(selected == .templates && !project ? "Edit original" : "Open") { if project { selected = .project(item) } else { open(item) } }
+        if sync.server != nil {
+            if sync.status(item) == nil {
+                Button(project ? "Share all documents on server…" : "Share on server…") { shareTarget = item; isProject = project }
+            } else if let link = sync.link(item) {
+                Button("Copy team link") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(link, forType: .string)
+                }
+            }
+        }
         if project { Button("New design…") { selected = .project(item); begin(.design) } }
         if !project {
             Menu("Move to project") {
@@ -654,6 +685,7 @@ struct ProjectHome: View {
         }
         Button("Duplicate") {
             do { let copy = try library.duplicate(item, project: project)
+                sync.share(copy, folder: project)
                 if project { selected = .project(copy) } else { ProjectLibrary.remember(copy) }
                 reload()
             } catch { self.error = error.localizedDescription }
@@ -668,6 +700,7 @@ struct ProjectHome: View {
             let openDocument = NSDocumentController.shared.document(for: item)
             let destination = try library.moveDesign(item, into: folder)
             guard destination != item else { return true }
+            sync.moved(item, to: destination)
             DesignChatDocumentIdentity.moved(from: item, to: destination)
             if let openDocument, openDocument.fileURL != destination { openDocument.fileURL = destination }
             DocumentViewportStore.moved(from: item, to: destination)
@@ -686,7 +719,10 @@ struct ProjectHome: View {
 
     private func location(_ destination: LibraryLocation, symbol: String) -> some View {
         Button { selected = destination; query = "" } label: {
-            Label(destination.title,systemImage:symbol).lineLimit(1).padding(7)
+            VStack(alignment: .leading, spacing: 2) {
+                Label(destination.title,systemImage:symbol).lineLimit(1)
+                if let folder = destination.folder { SyncLabel(url: folder) }
+            }.padding(7)
                 .padding(.trailing, destination.folder == nil ? 0 : 28)
                 .frame(maxWidth:.infinity,alignment:.leading)
                 .background(selected == destination ? (theme.accent ?? Color.purple).opacity(0.16) : .clear,in:RoundedRectangle(cornerRadius:6))
@@ -717,17 +753,23 @@ struct ProjectHome: View {
         do {
             if mode == .rename, let actionItem {
                 let url = try library.rename(actionItem, to: name, project: isProject)
+                sync.moved(actionItem, to: url)
                 if isProject { sharedRooms.movedProject(from: actionItem, to: url) }
                 favorites.updatePaths(for: actionItem, movedTo: url)
                 templates.updatePaths(for: actionItem, movedTo: url)
                 if selected == .project(actionItem) { selected = .project(url) }
                 if !isProject { ProjectLibrary.remember(url) }
-            } else if mode == .project { selected = .project(try library.createProject(name)) }
+            } else if mode == .project {
+                let folder = try library.createProject(name)
+                sync.share(folder, folder: true)
+                selected = .project(folder)
+            }
             else {
                 let drafts = library.root.appending(path:"Drafts",directoryHint:.isDirectory)
                 let folder = selected.folder ?? drafts
                 if selected.folder == nil { try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true) }
                 let url = try library.createDesign(name, in: folder, design: (selected.workspace ?? .design).newDocument())
+                sync.share(url)
                 open(url)
             }
             sheet = nil
@@ -752,6 +794,7 @@ struct ProjectHome: View {
         do {
             let source = NSDocumentController.shared.document(for: url) as? RoomDocument
             let copy = try library.makeDesign(fromTemplate: url, currentDesign: source?.design)
+            sync.share(copy)
             open(copy)
         } catch { self.error = error.localizedDescription }
     }

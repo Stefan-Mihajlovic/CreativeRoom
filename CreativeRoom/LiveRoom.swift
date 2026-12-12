@@ -48,7 +48,7 @@ struct RoomMember: Codable, Equatable, Identifiable {
 struct RoomPointer: Codable { var page: UUID; var point: CGPoint?; var camera: RoomCamera?; var selection: Set<UUID>?; var draft: RoomDraft? }
 enum RoomPacket: Codable {
     case hello(StudioIdentity, streamsMedia: Bool? = nil, fastMedia: Bool? = nil), profile(StudioIdentity), roster([RoomMember])
-    case welcome(String, String, LiveValue, [RoomMember], streamsMedia: Bool? = nil, fastMedia: Bool? = nil) // guest ID, document title, snapshot, roster
+    case welcome(String, String, LiveValue, [RoomMember], streamsMedia: Bool? = nil, fastMedia: Bool? = nil, revision: Int? = nil) // guest ID, document title, snapshot, roster
     case edit(UUID, LiveEdits), commit(String, UUID, LiveEdits), rejected(UUID)
     case mediaBlock(RoomMediaBlock)
     indirect case mediaPreview(RoomPacket)
@@ -222,6 +222,10 @@ final class PeerProcess {
     private(set) var myID = ""
     private var hostID = "", secret = "", generation = UUID()
     private var bridge: PeerProcess?
+    @Published private(set) var serverSession: ServerSession?
+    @Published private(set) var savingToServer = false
+
+    private(set) var reconnecting = false
     private var nextColor = 1
     private var canonical: LiveValue?
     private var joinedDesign: Design?
@@ -233,6 +237,96 @@ final class PeerProcess {
     var running: Bool { phase != .offline }
     var connected: Bool { phase == .hosting || phase == .joined }
     private var hosting: Bool { phase == .hosting || phase == .starting }
+
+    func open(server: ProjectServer, project: ServerProject, replay: Design? = nil) throws {
+        guard !running, document != nil else { return }
+        try connect(server, project: project, replay: replay)
+    }
+
+    private var serverRevision = 0
+    private func connect(_ server: ProjectServer, project: ServerProject, replay: Design? = nil) throws {
+        let token = UUID()
+        let session = try ServerSession(server: server, project: project) { [weak self] in
+            guard let self, self.generation == token else { return }
+            self.serverFailed()
+        }
+        generation = token
+        joinedInvitation = nil
+        phase = .joining
+        notice = nil
+        serverSession = session
+        hostID = "server"
+        var offline = replay
+        session.start { [weak self] packet in
+            guard let self, self.generation == token else { return }
+            if offline != nil, case let .welcome(_, _, _, _, _, _, revision) = packet, revision != project.revision {
+                // Another writer won between polling and joining. Keep our disk copy intact.
+                throw ServerFailure("The server changed while reconnecting.")
+            }
+            try self.handle(packet, from: self.hostID)
+            switch packet {
+            case .welcome(_, _, _, _, _, _, let revision):
+                self.serverRevision = revision ?? project.revision
+                self.setupTimeout?.cancel()
+                self.reconnecting = false
+                if let value = offline, let doc = self.document {
+                    offline = nil
+                    let before = doc.design
+                    doc.receiveShared(value)
+                    self.local(before, value)
+                    guard self.generation == token else { return }
+                }
+            case .commit:
+                self.serverRevision += 1
+                if self.pending.isEmpty && self.savingToServer { self.savingToServer = false }
+            default: return
+            }
+            if self.phase == .joined, let doc = self.document, let sync = doc.serverSync {
+                sync.changed(doc, revision: self.savingToServer ? nil : self.serverRevision)
+            } else if self.phase == .joined && !self.savingToServer && self.document?.fileURL == nil {
+                self.document?.updateChangeCount(.changeCleared)
+            }
+        }
+        session.send(.hello(profile.identity))
+        profileChanges = profile.$identity.dropFirst().sink { [weak self] value in self?.profileChanged(value) }
+        setupTimeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(60))
+            guard !Task.isCancelled, let self, self.generation == token, self.phase == .joining else { return }
+            self.serverFailed()
+        }
+    }
+
+    private func serverFailed(allowRetry: Bool = true) {
+        if let document, let sync = document.serverSync {
+            sync.flush(document)
+            stop("Working locally. CreativeRoom will retry automatically.")
+            sync.retry(document)
+            return
+        }
+        // Never replace an unacknowledged edit with a fresh server snapshot.
+        if allowRetry, phase == .joined, pending.isEmpty, let session = serverSession {
+            stop()
+            reconnecting = true
+            phase = .joining
+            serverSession = session
+            setupTimeout = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, let self, self.reconnecting else { return }
+                do { try self.connect(session.server, project: session.project) }
+                catch { self.serverFailed(allowRetry: false) }
+            }
+            return
+        }
+        let hasCopy = phase == .joined || reconnecting
+        let name = serverSession?.project.title ?? "Design"
+        stop(hasCopy ? "Server connection lost. This tab is now a local copy. Save it before reopening the project from All designs."
+                     : "Could not open the server project. Check your connection and access key, then try again from Settings.")
+        if let document {
+            document.displayName = hasCopy ? name + " (local copy)" : "Untitled"
+            if hasCopy { document.updateChangeCount(.changeDone) }
+            DocumentTabs.shared.refreshTitle(document)
+        }
+    }
 
     func start(invitation: RoomInvitation? = nil) {
         guard !running, let document else { return }
@@ -286,6 +380,10 @@ final class PeerProcess {
         if phase == .joined, let id = joinedInvitation?.endpointID, let document {
             connections.updatePreview(id, design: document.design)
         }
+        reconnecting = false
+        serverSession?.stop()
+        serverSession = nil
+        savingToServer = false
         generation = UUID(); setupTimeout?.cancel(); setupTimeout = nil; bridge?.stop(); bridge = nil
         drafts.removeAll(); draftChanges.send(); profileChanges = nil; phase = .offline; members = []; invite = nil; pointers = [:]; pending = []
         presenceTimer?.invalidate(); presenceTimer = nil; lastPresence = 0
@@ -293,6 +391,10 @@ final class PeerProcess {
         commentInvite = nil; commentSecret = ""; joinedDesign = nil; sizeEstimate = 0; canonical = nil; secret = ""; myID = ""; hostID = ""; nextColor = 1; notice = reason; redraw.send()
     }
     func leaveSession() {
+        if serverSession != nil, let document {
+            DocumentTabs.shared.close(document.session)
+            return
+        }
         if phase == .joined {
             let needsSave = !pending.isEmpty || document?.fileURL != nil
             stop()
@@ -314,7 +416,14 @@ final class PeerProcess {
             } else { DocumentTabs.shared.close(document.session) }
         }
     }
-    private func send(_ p: RoomPacket, _ recipient: String) { bridge?.send(PeerIO(kind:"send",id:recipient,packet:p), streamMedia: streamingPeers.contains(recipient), fastMedia: fastPeers.contains(recipient)) }
+    private func send(_ p: RoomPacket, _ recipient: String) {
+        if let serverSession {
+            if case .edit = p, !savingToServer { savingToServer = true }
+            serverSession.send(p)
+            return
+        }
+        bridge?.send(PeerIO(kind:"send",id:recipient,packet:p), streamMedia: streamingPeers.contains(recipient), fastMedia: fastPeers.contains(recipient))
+    }
     private func broadcast(_ p: RoomPacket, except: String? = nil) {
         for member in members where member.id != myID && member.id != except { send(p,member.id) }
     }
@@ -402,7 +511,7 @@ final class PeerProcess {
             }
         } else if id == hostID {
             switch packet {
-            case let .mediaPreview(.welcome(_, _, tree, _, _, _)) where phase == .joining:
+            case let .mediaPreview(.welcome(_, _, tree, _, _, _, _)) where phase == .joining:
                 lastSetupActivity = Date()
                 joiningPreview = try? tree.design()
             case let .mediaPreview(.commit(author, tag, edits)) where phase == .joined && fastPeers.contains(id):
@@ -413,12 +522,12 @@ final class PeerProcess {
                 if let patch = pending.first(where: { $0.0 == tag })?.1 {
                     try handle(.commit(myID, tag, patch), from: id)
                 }
-            case let .welcome(assigned,title,tree,roster,streamsMedia,fastMedia) where phase == .joining:
+            case let .welcome(assigned,title,tree,roster,streamsMedia,fastMedia,_) where phase == .joining:
                 let design = try tree.design()
                 let libraryPreview = joiningPreview ?? design
                 guard roster.allSatisfy({ $0.profile.valid && $0.colorIndex >= 0 }), roster.contains(where: { $0.id == assigned }) else { throw CocoaError(.fileReadCorruptFile) }
                 if streamsMedia == true { streamingPeers.insert(id); if fastMedia == true { fastPeers.insert(id) } }
-                canonical = tree; joinedDesign = design; myID = assigned; members = roster; doc.receiveShared(design); doc.displayName = String(title.prefix(100)) + " (shared)"; phase = .joined; joiningPreview = nil
+                canonical = tree; joinedDesign = design; myID = assigned; members = roster; doc.receiveShared(design); doc.displayName = String(title.prefix(100)) + (serverSession == nil ? " (shared)" : " (server)"); phase = .joined; joiningPreview = nil
                 if let invitation = joinedInvitation, let host = roster.first(where: { $0.id == "host" }) {
                     connections.remember(invitation, title: title, host: host.profile, workspace: design.workspace ?? .design,
                                          access: roster.first(where: { $0.id == assigned })?.access ?? .edit, design: libraryPreview)
@@ -526,7 +635,10 @@ final class PeerProcess {
             let tag = UUID()
             if hosting { canonical = after; broadcast(.commit(myID,tag,edits)) }
             else { pending.append((tag,edits)); send(.edit(tag,edits),hostID) }
-        } catch { stop("This edit exceeded the session limits. Your changes are still in the local document.") }
+        } catch {
+            if serverSession != nil { serverFailed(allowRetry: false) }
+            else { stop("This edit exceeded the session limits. Your changes are still in the local document.") }
+        }
     }
     private func profileChanged(_ p: StudioIdentity) {
         if hosting { if !members.isEmpty { members[0].profile = p }; broadcast(.roster(members)) }

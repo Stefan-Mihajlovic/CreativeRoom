@@ -30,6 +30,7 @@ enum WorkspaceChrome {
         // Design replacements are complete edit transactions. Continuous controls open their own group.
         undoManager?.groupsByEvent = false
     }
+    weak var serverSync: ServerSync?
     var tabTitle:String { fileURL?.deletingPathExtension().lastPathComponent ?? displayName }
     let session = UUID()
     private(set) var chatIdentity = DesignChatDocumentIdentity()
@@ -53,6 +54,10 @@ enum WorkspaceChrome {
         updateChangeCount(.changeDone)
     }
     @Published private(set) var design = Design()
+    override var isDocumentEdited: Bool {
+        if room.serverSession != nil && fileURL == nil { return room.savingToServer }
+        return super.isDocumentEdited
+    }
     override class var autosavesInPlace: Bool { true }
     override var windowForSheet: NSWindow? { DocumentTabs.shared.workspaceWindow }
     override func read(from data: Data, ofType typeName: String) throws {
@@ -67,7 +72,7 @@ enum WorkspaceChrome {
     override func data(ofType typeName: String) throws -> Data { try design.encoded() }
     override func makeWindowControllers() { }
     override func showWindows() { DocumentTabs.shared.present(self) }
-    override func close() { checkpoint(design,name:"Before closing",force:true); viewport.flush(); room.stop(); DocumentTabs.shared.remove(self); super.close() }
+    override func close() { checkpoint(design,name:"Before closing",force:true); viewport.flush(); serverSync?.close(self); room.stop(); DocumentTabs.shared.remove(self); super.close() }
     override var fileURL: URL? {
         didSet {
             let url = fileURL
@@ -125,6 +130,7 @@ enum WorkspaceChrome {
         }
         design = next
         room.local(previous,next)
+        serverSync?.changed(self, revision: nil)
     }
 }
 @MainActor final class DocumentTabs: NSObject, ObservableObject {
@@ -155,6 +161,8 @@ enum WorkspaceChrome {
         if let screen = window.screen ?? NSScreen.main { window.setFrame(screen.visibleFrame, display:true) }
     }
     func present(_ doc:RoomDocument) {
+        ServerSync.shared.start()
+        ServerSync.shared.attach(doc)
         if !items.contains(where:{ $0.document === doc }) {
             let host = NSHostingView(rootView: RoomEditor(document:doc).modifier(StudioAppearance()))
             items.append(Tab(title:doc.tabTitle,document:doc,host:host))
@@ -169,6 +177,12 @@ enum WorkspaceChrome {
     }
     func new(_ design:Design = Design()) {
         do {
+            ServerSync.shared.start()
+            if ServerSync.shared.server != nil {
+                let url = try ServerSync.shared.newDraft(design)
+                Task { do { try await open(url) } catch { NSApp.presentError(error) } }
+                return
+            }
             let doc = try RoomDocument(type: design.nativeType.identifier)
             NSDocumentController.shared.addDocument(doc)
             doc.loadTemplate(design)
@@ -264,7 +278,7 @@ private struct RoomEditor: View {
                         if room.joiningPreview == nil { Color(nsColor: .windowBackgroundColor) }
                         HStack(spacing: 12) {
                             ProgressView().controlSize(.small)
-                            Text(room.joiningPreview == nil ? "Joining shared document…" : "Loading original media…")
+                            Text(room.reconnecting ? "Reconnecting to server…" : room.joiningPreview == nil ? "Joining shared document…" : "Loading original media…")
                             Button("Cancel") { room.stop(); DocumentTabs.shared.close(document.session) }
                         }
                         .padding(12).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))

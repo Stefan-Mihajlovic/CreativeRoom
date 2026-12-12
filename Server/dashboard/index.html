@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CreativeRoom Server</title>
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+</head>
+<body>
+<header><div class="wrap"><img src="/icon.png" width="38" height="38" alt="">CreativeRoom <span class="tag">Server</span>
+<span id="status" role="status">Checking</span><button id="logout" hidden>Sign out</button></div></header>
+<main class="wrap">
+<section id="hero">
+<div class="intro">
+<svg viewBox="0 0 430 240" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+<path d="M0 150Q55 149 51 117C46 78 5 115 49 137S108 158 160 129M270 132C350 141 353 74 389 93Q434 116 393 115Q364 112 430 63" stroke-width="11"/>
+<path d="M0 150Q55 149 51 117C46 78 5 115 49 137S108 158 160 129M270 132C350 141 353 74 389 93Q434 116 393 115Q364 112 430 63" stroke="#ae90ff" stroke-width="4"/>
+<g transform="rotate(-7 215 112)">
+<path fill="#291f41" d="M126 181V63l43-35h141l18 23v120l-43 34H141Z"/>
+<path fill="#ab92ff" d="M111 64l48-45h145q12 0 12 12v115l-49 47H111Z"/>
+<g id="rack"><path d="m265 9 46-41q5-5 5 6v29q0 5-6 11l-47 40" fill="#7857e2" transform="translate(0 52)"/>
+<rect x="104" y="60" width="166" height="46" rx="12" fill="#fffcf6"/>
+<path d="M123 83h47" stroke-width="7"/><circle cx="225" cy="83" r="6" fill="#ff8b77"/><circle cx="246" cy="83" r="6" fill="#61ddc6"/></g>
+<use href="#rack" y="46"/><use href="#rack" y="92"/>
+<path d="M167 43h102" stroke="#e4dbff" stroke-width="7"/>
+</g>
+<path d="M73 11Q76 42 103 44Q76 47 73 76Q69 46 42 44Q69 41 73 11Z" fill="#ffc950"/>
+<path d="M357 147q3 20 22 23-19 3-22 24-3-21-22-24 19-3 22-23Z" fill="#ff729e"/>
+<path d="m265 150 69 27-30 9-9 30Z" fill="#64deca"/>
+</svg>
+<h1>CreativeRoom Server<span>.</span></h1>
+<p id="host"></p>
+</div>
+<form id="login">
+<h2>Open your library</h2>
+<p>Use your team’s access key to see projects, documents and live editors.</p>
+<label for="key">Access key</label>
+<input type="password" required autocomplete="off" id="key" placeholder="Paste your access key">
+<button class="primary">Connect <span>→</span></button>
+<small id="error" role="alert"></small>
+</form>
+<div id="metrics" hidden></div>
+</section>
+<section id="library" hidden>
+<div id="sharing" hidden>
+<div><b id="scope"></b><div id="address"></div></div>
+<button id="copyServer">Copy public address</button>
+</div>
+<div class="tools"><h2>Documents</h2><input type="search" id="search" placeholder="Search documents" aria-label="Search documents"><select id="folder" aria-label="Project"></select><button id="refresh">Refresh</button></div>
+<div id="rows"></div>
+<p id="hint">Open a document in CreativeRoom under All designs to edit with your team. Shared links require an access key.</p>
+</section>
+<div id="message" role="status"></div>
+</main>
+</body>
+</html>

@@ -146,6 +146,7 @@ struct StudioSettingsPage: View {
                     columns {
                         VStack(spacing: 18) {
                             card("Profile", "person.crop.circle") { ProfileEditor(model: .shared) }
+                            card("Server", "server.rack") { ServerSettings() }
                             card("Software updates", "arrow.triangle.2.circlepath") { SoftwareUpdateSettings() }
                         }.frame(maxWidth: .infinity)
                         VStack(spacing: 18) {

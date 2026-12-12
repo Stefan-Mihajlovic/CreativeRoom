@@ -15,6 +15,7 @@
 | Slides | Lay out a deck, animate individual objects, present full screen and export to PowerPoint or PDF. |
 | Mockup Studio | Place a design on a device, adjust its materials and lighting, then export the rendered scene. |
 | Live collaboration | Invite another Mac into a document to edit together and leave comments on the canvas. |
+| [Self-hosted server](Server/README.md) | Store projects on your own server and edit them together even when the author is offline. |
 
 Drag a PDF, Word document, or PowerPoint deck onto the canvas, or choose **Open With → CreativeRoom** in Finder. Each page or slide becomes a frame with editable text and artwork where the file format allows. PDF import works out of the box. PowerPoint and legacy Office import use a local LibreOffice installation. DOCX can also use Microsoft Word to preserve its pagination.
 

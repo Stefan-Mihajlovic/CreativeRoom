@@ -41,6 +41,21 @@ struct JoinRoomSheet: View {
     }
 }
 
+private struct CopyTeamLink: View {
+    @ObservedObject var sync: ServerSync
+    let project: ServerProject
+    @State private var copied = false
+
+    var body: some View {
+        if let url = sync.shareAddress {
+            Button(copied ? "Team link copied" : "Copy team link") {
+                NSPasteboard.general.clearContents()
+                copied = NSPasteboard.general.setString(url.absoluteString + project.linkPath, forType: .string)
+            }.onChange(of: url) { copied = false }
+        }
+    }
+}
+
 struct LiveControls: View {
     @ObservedObject var room: LiveRoom
     @State private var opened = false
@@ -48,6 +63,13 @@ struct LiveControls: View {
     @State private var access = RoomAccess.edit
     var body: some View {
         HStack(spacing:4) {
+            if let url = room.document?.fileURL, room.document?.serverSync != nil {
+                SyncLabel(url: url).fixedSize()
+            } else if let session = room.serverSession, room.connected {
+                Image(systemName: room.savingToServer ? "arrow.triangle.2.circlepath" : "checkmark.icloud")
+                    .foregroundStyle(.secondary)
+                    .help(room.savingToServer ? "Saving to server…" : "Saved to " + session.server.address.absoluteString)
+            }
             if room.connected {
                 HStack(spacing:-5) {
                     ForEach(room.members.prefix(5)) { member in
@@ -83,11 +105,27 @@ struct LiveControls: View {
         VStack(alignment:.leading,spacing:12) {
             Text("Live collaboration").font(.headline)
             if let notice = room.notice { Text(notice).font(.callout).foregroundStyle(.secondary) }
-            if room.phase == .offline {
+            if room.phase == .offline, let sync = room.document?.serverSync {
+                Text("Changes stay on this Mac until the server reconnects.").font(.callout)
+                Button("Sync now") { sync.refresh() }
+            } else if room.phase == .offline {
                 Text("Invite people to edit this document while it’s open on your Mac.").font(.callout).foregroundStyle(.secondary)
                 Button("Start session") { room.start() }.buttonStyle(.borderedProminent)
                 Button("Join with invite…") { opened = false; JoinRequest.shared.show() }
             } else {
+                if let session = room.serverSession {
+                    Label(session.server.address.absoluteString, systemImage: "server.rack").lineLimit(2)
+                    if room.connected {
+                        if let url = room.document?.fileURL, room.document?.serverSync != nil {
+                            SyncLabel(url: url)
+                        } else { Text(room.savingToServer ? "Saving changes…" : "Saved on server") }
+                        if let sync = room.document?.serverSync {
+                            CopyTeamLink(sync: sync, project: session.project)
+                        }
+                        Text("Team members can open this design in All designs. The dashboard link requires their own access key.").font(.callout).foregroundStyle(.secondary)
+                        Button("Save Local Copy…") { opened = false; room.document?.saveTo(nil) }
+                    }
+                }
                 if !room.connected { HStack { ProgressView().controlSize(.small); Text(room.phase == .joining ? "Joining document…" : "Preparing invite…") } }
                 if let link = access == .edit ? room.invite : room.commentInvite {
                     Text("Invite access").font(.caption.weight(.semibold))

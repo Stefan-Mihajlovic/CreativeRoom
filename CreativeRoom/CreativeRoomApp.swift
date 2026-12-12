@@ -14,7 +14,12 @@ struct CreativeRoomApp: App {
         Window("CreativeRoom",id:"projects") {
             ProjectsTab().modifier(StudioAppearance()).onOpenURL { url in
                 Task { @MainActor in
-                    if url.scheme?.lowercased() == "creativeroom" { JoinRequest.shared.show(url.absoluteString); return }
+                    if url.scheme?.lowercased() == "creativeroom" {
+                        if url.host == "project" {
+                            do { try ServerSync.shared.openLink(url) } catch { NSApp.presentError(error) }
+                        } else { JoinRequest.shared.show(url.absoluteString) }
+                        return
+                    }
                     do { try await DocumentTabs.shared.open(url) }
                     catch { NSApp.presentError(error) }
                 }
@@ -233,11 +238,16 @@ struct RoomCommands: Commands {
         CommandGroup(replacing:.saveItem) {
             Button("Save") {
                 _ = tabs.workspaceWindow?.makeFirstResponder(nil)
-                tabs.current?.document.save(nil)
-            }.keyboardShortcut("s").disabled(tabs.current == nil)
-            Button("Save As…") {
+                if let doc = tabs.current?.document {
+                    if let sync = doc.serverSync { sync.flush(doc); sync.refresh() }
+                    else if doc.room.serverSession == nil { doc.save(nil) }
+                }
+            }.keyboardShortcut("s").disabled(tabs.current == nil || (tabs.current?.document.room.serverSession != nil && tabs.current?.document.serverSync == nil))
+            Button(tabs.current?.document.room.serverSession == nil && tabs.current?.document.serverSync == nil ? "Save As…" : "Save Local Copy…") {
                 _ = tabs.workspaceWindow?.makeFirstResponder(nil)
-                tabs.current?.document.saveAs(nil)
+                if let doc = tabs.current?.document {
+                    if doc.room.serverSession != nil || doc.serverSync != nil { doc.saveTo(nil) } else { doc.saveAs(nil) }
+                }
             }.keyboardShortcut("s",modifiers:[.command,.shift]).disabled(tabs.current == nil)
             Button("Close Design Tab") { if let id = tabs.active { tabs.close(id) } }
                 .keyboardShortcut("w").disabled(tabs.current == nil)
